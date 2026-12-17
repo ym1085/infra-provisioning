@@ -108,16 +108,37 @@ variable "alb_security_group" {
 variable "alb_sg_rules" {
   description = "ALB 보안그룹 규칙"
   type = map(object({
-    type                         = string
-    description                  = string
-    security_group_key           = string
-    from_port                    = number
-    to_port                      = number
-    ip_protocol                  = string
-    cidr_ipv4                    = optional(list(string))
-    referenced_security_group_id = optional(list(string))
+    type                          = string
+    description                   = string
+    security_group_key            = string
+    from_port                     = number
+    to_port                       = number
+    ip_protocol                   = string
+    cidr_ipv4                     = optional(list(string), [])
+    referenced_security_group_id  = optional(list(string))
+    referenced_security_group_ids = optional(map(string), {})
   }))
   default = {}
+
+  validation {
+    condition = alltrue([
+      for rule in values(var.alb_sg_rules) :
+      rule.referenced_security_group_id == null || length(rule.referenced_security_group_ids) == 0
+    ])
+    error_message = "한 규칙에서 referenced_security_group_ids 맵과 기존 referenced_security_group_id 목록을 함께 쓸 수 없습니다."
+  }
+
+  validation {
+    condition = alltrue([
+      for rule in values(var.alb_sg_rules) :
+      length(distinct(values(rule.referenced_security_group_ids))) == length(rule.referenced_security_group_ids) &&
+      alltrue([
+        for peer, id in rule.referenced_security_group_ids :
+        can(regex("^[a-zA-Z0-9_-]+$", peer)) && try(trimspace(id) != "", false)
+      ])
+    ])
+    error_message = "참조 키에는 영문, 숫자, 하이픈과 밑줄만 사용하고, 비어 있거나 중복된 보안 그룹 ID는 제거하세요."
+  }
 }
 
 # 공통 태그 설정

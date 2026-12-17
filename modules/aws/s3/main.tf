@@ -3,7 +3,6 @@
 resource "aws_s3_bucket" "s3" {
   for_each = var.s3_bucket
 
-  #   region = var.aws_region
   bucket = "${each.value.bucket_name}-${each.value.env}"
 
   tags = merge(var.tags, {

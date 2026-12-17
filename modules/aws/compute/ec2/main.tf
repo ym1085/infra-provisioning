@@ -22,8 +22,8 @@ resource "aws_vpc_security_group_ingress_rule" "ec2_sg_ingress_rules" {
   from_port                    = each.value.from_port
   to_port                      = each.value.to_port
   ip_protocol                  = each.value.ip_protocol
-  cidr_ipv4                    = try(each.value.cidr_ipv4, null)
-  referenced_security_group_id = try(each.value.referenced_security_group_id, null)
+  cidr_ipv4                    = each.value.cidr_ipv4
+  referenced_security_group_id = each.value.referenced_security_group_id
 }
 
 # EC2 보안그룹 Egress 규칙
@@ -36,8 +36,8 @@ resource "aws_vpc_security_group_egress_rule" "ec2_sg_egress_rules" {
   from_port                    = each.value.from_port
   to_port                      = each.value.to_port
   ip_protocol                  = each.value.ip_protocol
-  cidr_ipv4                    = try(each.value.cidr_ipv4, null)
-  referenced_security_group_id = try(each.value.referenced_security_group_id, null)
+  cidr_ipv4                    = each.value.cidr_ipv4
+  referenced_security_group_id = each.value.referenced_security_group_id
 }
 
 # EC2 인스턴스
@@ -52,21 +52,7 @@ resource "aws_instance" "ec2" {
   private_ip           = try(each.value.private_ip, null)     # EC2 private ip 지정
   iam_instance_profile = try(var.iam_instance_profile[each.value.iam_instance_profile].name, null)
 
-  # EC2가 위치할 VPC Subnet 영역 지정(az-2a, az-2b)
-  subnet_id = lookup(
-    {
-      "public" = try(
-        element(var.public_subnet_ids, index(var.availability_zones, each.value.availability_zones)),
-        var.public_subnet_ids[0]
-      ),
-      "private" = try(
-        element(var.private_subnet_ids, index(var.availability_zones, each.value.availability_zones)),
-        var.private_subnet_ids[0]
-      )
-    },
-    each.value.subnet_type,
-    var.public_subnet_ids[0]
-  )
+  subnet_id = local.subnet_ids_by_type[each.value.subnet_type][each.value.availability_zones]
 
   associate_public_ip_address = each.value.associate_public_ip_address # 퍼블릭 IP 할당 여부 지정(true면 공인 IP 부여 -> 고정 IP 아님)
   disable_api_termination     = each.value.disable_api_termination     # TRUE인 경우 콘솔/API로 삭제 불가

@@ -1,13 +1,19 @@
 # 프로젝트 기본 설정
 variable "env" {
-  description = "리소스를 배치할 환경 이름"
+  description = "기존 호출과의 호환용 입력. 환경은 각 리소스의 env에서 지정한다."
   type        = string
-  default     = "stg"
+  default     = null
 }
 
 variable "availability_zones" {
-  description = "가용 영역 설정"
+  description = "서브넷 ID 목록과 같은 순서의 가용 영역 이름"
   type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = length(var.availability_zones) == length(distinct(var.availability_zones))
+    error_message = "가용 영역 이름은 중복될 수 없습니다."
+  }
 }
 
 # 네트워크 설정
@@ -67,6 +73,15 @@ variable "ec2_instance" {
       values = optional(list(string))
     }))
   }))
+
+  validation {
+    condition = alltrue([
+      for instance in values(var.ec2_instance) :
+      try(contains(keys(local.subnet_ids_by_type[instance.subnet_type]), instance.availability_zones), false)
+      if instance.create_yn
+    ])
+    error_message = "생성할 인스턴스의 서브넷 유형과 가용 영역에 맞는 서브넷 ID를 지정하세요."
+  }
 }
 
 variable "ec2_key_pair" {
@@ -91,15 +106,36 @@ variable "ec2_security_group" {
 variable "ec2_sg_rules" {
   description = "EC2 보안그룹 규칙"
   type = map(object({
-    type                         = string
-    description                  = string
-    security_group_key           = string
-    from_port                    = number
-    to_port                      = number
-    ip_protocol                  = string
-    cidr_ipv4                    = optional(list(string))
-    referenced_security_group_id = optional(list(string))
+    type                          = string
+    description                   = string
+    security_group_key            = string
+    from_port                     = number
+    to_port                       = number
+    ip_protocol                   = string
+    cidr_ipv4                     = optional(list(string), [])
+    referenced_security_group_id  = optional(list(string))
+    referenced_security_group_ids = optional(map(string), {})
   }))
+
+  validation {
+    condition = alltrue([
+      for rule in values(var.ec2_sg_rules) :
+      rule.referenced_security_group_id == null || length(rule.referenced_security_group_ids) == 0
+    ])
+    error_message = "한 규칙에서 referenced_security_group_ids 맵과 기존 referenced_security_group_id 목록을 함께 쓸 수 없습니다."
+  }
+
+  validation {
+    condition = alltrue([
+      for rule in values(var.ec2_sg_rules) :
+      length(distinct(values(rule.referenced_security_group_ids))) == length(rule.referenced_security_group_ids) &&
+      alltrue([
+        for peer, id in rule.referenced_security_group_ids :
+        can(regex("^[a-zA-Z0-9_-]+$", peer)) && try(trimspace(id) != "", false)
+      ])
+    ])
+    error_message = "참조 키에는 영문, 숫자, 하이픈과 밑줄만 사용하고, 비어 있거나 중복된 보안 그룹 ID는 제거하세요."
+  }
 }
 
 # 공통 태그 설정

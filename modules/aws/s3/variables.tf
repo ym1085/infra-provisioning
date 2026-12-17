@@ -7,13 +7,9 @@ variable "project_name" {
 
 # AWS 리전
 variable "aws_region" {
-  description = "AWS 리전 설정"
+  description = "기존 호출과의 호환용 입력. 배포 리전은 AWS provider에서 지정한다."
   type        = string
-  default     = "ap-northeast-2"
-  validation {
-    condition     = contains(["ap-northeast-2"], var.aws_region)
-    error_message = "지원되지 않는 AWS 리전입니다."
-  }
+  default     = null
 }
 
 # AWS 개발 환경

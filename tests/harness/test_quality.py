@@ -46,6 +46,33 @@ class QualityTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(self.errors(text))
 
+    def test_count_is_only_for_optional_singletons(self):
+        self.assertFalse(self.errors('module "policy" { count = length(var.sites) > 0 ? 1 : 0 }'))
+        self.assertFalse(self.errors('module "policy" {}'))
+        for value in ("2", "length(var.sites)", "var.nodes"):
+            self.assertIn("count", self.errors('module "policy" { count = ' + value + ' }'))
+
+    def test_reject_positional_iteration_not_named_keys(self):
+        source = 'module "site" { for_each = { for i, item in var.sites : i => item } }'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            directory = root / "modules/aws/sample"
+            directory.mkdir(parents=True)
+            (directory / "main.tf").write_text(source)
+            for kind in ("list", "map"):
+                (directory / "variables.tf").write_text(
+                    'variable "sites" {\n  description = "사이트 설정"\n  type = ' + kind + '(string)\n}'
+                )
+                errors = list(check_quality(root))
+                self.assertEqual(bool(errors), kind == "list", errors)
+        self.assertIn("목록 위치", self.errors('module "site" { for_each = toset(range(3)) }'))
+        self.assertFalse(self.errors('module "site" { for_each = toset(var.names) }'))
+
+    def test_dynamic_blocks_depend_on_input(self):
+        source = 'resource "example" "node" {\n  dynamic "taint" {\n    for_each = [1]\n    content {}\n  }\n}'
+        self.assertIn("dynamic", self.errors(source))
+        self.assertFalse(self.errors(source.replace("[1]", "each.value.taints")))
+
     def test_tfvars_heading(self):
         self.assertTrue(self.errors('env = "dev"', "terraform.tfvars"))
         self.assertFalse(self.errors('# 배포 환경\nenv = "dev"', "terraform.tfvars"))

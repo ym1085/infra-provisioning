@@ -22,8 +22,8 @@ resource "aws_vpc_security_group_ingress_rule" "ecs_security_group_ingress_rule"
   from_port                    = each.value.from_port
   to_port                      = each.value.to_port
   ip_protocol                  = each.value.ip_protocol
-  cidr_ipv4                    = try(each.value.cidr_ipv4, null)
-  referenced_security_group_id = try(each.value.referenced_security_group_id, null)
+  cidr_ipv4                    = each.value.cidr_ipv4
+  referenced_security_group_id = each.value.referenced_security_group_id
 }
 
 # ECS 태스크 아웃바운드 규칙
@@ -36,8 +36,8 @@ resource "aws_vpc_security_group_egress_rule" "ecs_security_group_egress_rule" {
   from_port                    = each.value.from_port
   to_port                      = each.value.to_port
   ip_protocol                  = each.value.ip_protocol
-  cidr_ipv4                    = try(each.value.cidr_ipv4, null)
-  referenced_security_group_id = try(each.value.referenced_security_group_id, null)
+  cidr_ipv4                    = each.value.cidr_ipv4
+  referenced_security_group_id = each.value.referenced_security_group_id
 }
 
 # ECS 서비스용 클러스터
@@ -104,7 +104,7 @@ resource "aws_ecs_task_definition" "ecs_task_definition" {
 resource "aws_ecs_service" "ecs_service" {
   for_each = var.ecs_service
 
-  cluster                           = "${each.value.cluster_name}-${each.value.env}"
+  cluster                           = aws_ecs_cluster.ecs_cluster[each.value.cluster_key].name
   name                              = "${each.value.service_name}-${each.value.env}"
   launch_type                       = each.value.launch_type
   desired_count                     = each.value.desired_count
@@ -140,11 +140,6 @@ resource "aws_ecs_service" "ecs_service" {
     create_before_destroy = true
     ignore_changes        = [desired_count, load_balancer]
   }
-
-  depends_on = [
-    aws_ecs_cluster.ecs_cluster,
-    aws_ecs_task_definition.ecs_task_definition
-  ]
 
   tags = merge(var.tags, {
     Name = "${each.value.service_name}-${each.value.env}"

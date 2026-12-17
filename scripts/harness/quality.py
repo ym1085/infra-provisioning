@@ -55,7 +55,30 @@ def comment_errors(kind, provider_type, name, comments):
         yield "리소스 또는 조회 대상의 용도를 한국어로 설명하세요."
 
 
-def block_errors(path, lines, config):
+def repetition_errors(body, list_inputs):
+    """Check positional identities without prohibiting ordered provider arguments."""
+    number = body["__start_line__"]
+    count = str(body.get("count", ""))
+    if "count" in body and not re.search(r"\?\s*(?:1\s*:\s*0|0\s*:\s*1)\s*\)*\}$", count):
+        yield number, "count는 선택적 단건(0 또는 1)에만 쓰고 독립 자원은 고유 키로 구분하세요."
+
+    expression = str(body.get("for_each", ""))
+    positional = re.search(r"\brange\s*\(", expression)
+    pair = re.search(
+        r"\bfor\s+(\w+)\s*,\s*\w+\s+in\s+var\.(\w+)\s*:\s*(?:tostring\()?(\w+)\)?\s*=>",
+        expression,
+    )
+    if positional or (pair and pair[2] in list_inputs and pair[1] == pair[3]):
+        yield number, "for_each 키에 목록 위치를 사용하지 마세요."
+
+    for block in body.get("dynamic", []):
+        for name, spec in block.items():
+            items = spec.get("for_each")
+            if isinstance(items, (list, dict)) and len(items) <= 1:
+                yield spec["__start_line__"], f"고정된 단건 {name} 블록은 dynamic 없이 작성하세요."
+
+
+def block_errors(path, lines, config, list_inputs):
     for kind, provider_type, names, body in declarations(config):
         number = body["__start_line__"]
         start = number - 1
@@ -66,6 +89,9 @@ def block_errors(path, lines, config):
         for name in names:
             if not IDENTIFIER.fullmatch(name):
                 yield number, f"{name} 이름은 snake_case로 작성하세요."
+
+        if kind in {"resource", "data", "module"}:
+            yield from repetition_errors(body, list_inputs)
 
         if kind in {"variable", "output"}:
             if path.name != f"{kind}s.tf":
@@ -88,6 +114,17 @@ def check_quality(root):
             if ".terraform" not in path.parts:
                 sources.add(path.relative_to(root))
 
+    # 입력 타입을 먼저 읽어 맵의 실제 키와 목록의 인덱스를 구분한다.
+    list_inputs = {}
+    for path in sources:
+        if path.name != "variables.tf" or not (root / path).resolve().is_relative_to(root):
+            continue
+        list_inputs[path.parent] = {
+            name for block in read_tf(root / path).get("variable", [])
+            for name, spec in block.items()
+            if str(spec.get("type", "")).startswith(("${list(", "${tuple("))
+        }
+
     for relative in sorted(sources):
         path = root / relative
         if not path.is_file() or not path.resolve().is_relative_to(root):
@@ -99,6 +136,7 @@ def check_quality(root):
             if not lines or not lines[0].startswith("# ") or not KOREAN.search(lines[0]):
                 errors.append((1, "첫 줄에 설정의 용도를 한국어로 적으세요."))
         else:
-            errors.extend(block_errors(relative, lines, read_tf(path, with_meta=True)))
+            config = read_tf(path, with_meta=True)
+            errors.extend(block_errors(relative, lines, config, list_inputs.get(relative.parent, set())))
         for number, message in errors:
             yield f"{relative}:{number}: {message}"

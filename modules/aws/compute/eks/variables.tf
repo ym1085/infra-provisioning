@@ -81,3 +81,60 @@ variable "admin_role_arn" {
     error_message = "IAM 사용자나 임시 세션이 아닌 기존 IAM 역할의 ARN을 지정하세요."
   }
 }
+
+# 관리형 노드 그룹
+variable "node_groups" {
+  description = "노드 그룹 키별 인스턴스 우선순위, 용량 유형, AMI, 노드 수 및 선택적 taint 설정"
+  type = map(object({
+    instance_types = list(string)
+    capacity_type  = string
+    ami_type       = string
+    min_size       = number
+    desired_size   = number
+    max_size       = number
+    taints = optional(map(object({
+      value  = optional(string)
+      effect = string
+    })), {})
+  }))
+  nullable = false
+
+  validation {
+    condition = length(var.node_groups) > 0 && alltrue([
+      for key, group in var.node_groups :
+      can(regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$", key)) &&
+      length("${var.name}-${key}") <= 63 &&
+      length(group.instance_types) > 0 &&
+      length(distinct(group.instance_types)) == length(group.instance_types) &&
+      alltrue([for instance_type in group.instance_types : trimspace(instance_type) != ""]) &&
+      contains(["ON_DEMAND", "SPOT", "CAPACITY_BLOCK"], group.capacity_type) &&
+      trimspace(group.ami_type) != ""
+    ])
+    error_message = "노드 그룹 이름, 인스턴스 유형의 순서와 중복 여부, 용량 유형, AMI를 확인하세요."
+  }
+
+  validation {
+    condition = alltrue([
+      for group in var.node_groups :
+      group.min_size >= 0 && group.max_size >= 1 &&
+      group.min_size <= group.desired_size && group.desired_size <= group.max_size &&
+      alltrue([for n in [group.min_size, group.desired_size, group.max_size] : floor(n) == n])
+    ])
+    error_message = "노드 수는 음이 아닌 정수이며 최소 이상, 최대 이하여야 합니다. 최대는 한 대 이상이어야 합니다."
+  }
+
+  validation {
+    condition     = anytrue([for group in var.node_groups : group.desired_size > 0])
+    error_message = "CoreDNS를 설치하려면 적어도 한 그룹에 실행할 노드가 있어야 합니다."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for group in var.node_groups : [
+        for key, taint in group.taints :
+        trimspace(key) != "" && contains(["NO_SCHEDULE", "NO_EXECUTE", "PREFER_NO_SCHEDULE"], taint.effect)
+      ]
+    ]))
+    error_message = "taint 키와 effect를 확인하세요."
+  }
+}

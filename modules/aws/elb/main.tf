@@ -22,8 +22,8 @@ resource "aws_vpc_security_group_ingress_rule" "alb_ingress_rule" {
   from_port                    = each.value.from_port
   to_port                      = each.value.to_port
   ip_protocol                  = each.value.ip_protocol
-  cidr_ipv4                    = try(each.value.cidr_ipv4, null)
-  referenced_security_group_id = try(each.value.referenced_security_group_id, null)
+  cidr_ipv4                    = each.value.cidr_ipv4
+  referenced_security_group_id = each.value.referenced_security_group_id
 }
 
 # ALB 아웃바운드 규칙
@@ -36,8 +36,8 @@ resource "aws_vpc_security_group_egress_rule" "alb_egress_rule" {
   from_port                    = each.value.from_port
   to_port                      = each.value.to_port
   ip_protocol                  = each.value.ip_protocol
-  cidr_ipv4                    = try(each.value.cidr_ipv4, null)
-  referenced_security_group_id = try(each.value.referenced_security_group_id, null)
+  cidr_ipv4                    = each.value.cidr_ipv4
+  referenced_security_group_id = each.value.referenced_security_group_id
 }
 
 # 애플리케이션 로드 밸런서

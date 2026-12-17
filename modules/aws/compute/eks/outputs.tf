@@ -18,3 +18,8 @@ output "admin_security_group_id" {
   description = "관리용 호스트에 연결할 Kubernetes API 전용 보안 그룹 ID"
   value       = aws_security_group.admin.id
 }
+
+output "node_group_names" {
+  description = "노드 그룹 키별 실제 EKS 노드 그룹 이름"
+  value       = { for key, group in aws_eks_node_group.workers : key => group.node_group_name }
+}
