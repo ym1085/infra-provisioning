@@ -9,6 +9,7 @@ repos:
         language: fail
         entry: "로컬 전용 파일입니다. 스테이징에서 제외하세요."
         fail_fast: true
+        exclude: '^environments/farm-market/dev/apnortheast2/(network|compute/eks)/(common\.auto|terraform)\.tfvars$'
         files: |
           (?ix)(^|/)(
             \.terraform/.* |
@@ -25,7 +26,8 @@ repos:
         entry: terraform fmt -check -diff
         language: system
         types: [file]
-        files: '\.(tf|tf(test|mock)\.hcl)$'
+        fail_fast: true
+        files: '\.(tf|tfvars|tf(test|mock)\.hcl)$'
 
       - id: terraform-docs
         name: Refresh staged Terraform module documentation
@@ -35,8 +37,16 @@ repos:
         always_run: true
 
       - id: infra-harness
-        name: Verify staged Terraform and Atlantis rules
+        name: Verify staged Terraform stack rules
+        fail_fast: true
         entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B scripts/harness/check.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: terraform-validate
+        name: Check Terraform readability and validate affected stacks and modules
+        entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B -m scripts.harness.validate --staged
         language: system
         pass_filenames: false
         always_run: true

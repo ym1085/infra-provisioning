@@ -1,5 +1,3 @@
-# modules/aws/route53/outputs.tf
-
 output "route53_zone_id" {
   description = "Route53 Zone ID 맵"
   value = merge(

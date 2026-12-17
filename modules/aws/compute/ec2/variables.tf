@@ -1,8 +1,6 @@
-########################################
 # 프로젝트 기본 설정
-########################################
 variable "env" {
-  description = "Environment (e.g., dev, staging, prod)"
+  description = "리소스를 배치할 환경 이름"
   type        = string
   default     = "stg"
 }
@@ -12,11 +10,9 @@ variable "availability_zones" {
   type        = list(string)
 }
 
-########################################
 # 네트워크 설정
-########################################
 variable "vpc_id" {
-  description = "VPC ID where the security groups will be created"
+  description = "보안 그룹을 생성할 VPC ID"
   type        = string
 }
 
@@ -30,20 +26,16 @@ variable "private_subnet_ids" {
   type        = list(string)
 }
 
-########################################
 # IAM 설정
-########################################
 variable "iam_instance_profile" {
-  description = "IAM instance profile"
+  description = "EC2에 연결할 IAM 인스턴스 프로파일"
   type = map(object({
     name      = optional(string)
     role_name = optional(string)
   }))
 }
 
-########################################
 # EC2 설정
-########################################
 variable "ec2_instance" {
   description = "EC2 생성 정보 입력"
   type = map(object({
@@ -78,7 +70,7 @@ variable "ec2_instance" {
 }
 
 variable "ec2_key_pair" {
-  description = "EC2 key pair"
+  description = "EC2 접속에 사용할 키 페어"
   type = map(object({
     name = string
     env  = string
@@ -86,9 +78,7 @@ variable "ec2_key_pair" {
   default = {}
 }
 
-########################################
 # 보안그룹 설정
-########################################
 variable "ec2_security_group" {
   description = "EC2 보안그룹 설정"
   type = map(object({
@@ -112,9 +102,7 @@ variable "ec2_sg_rules" {
   }))
 }
 
-########################################
 # 공통 태그 설정
-########################################
 variable "tags" {
   description = "공통 태그 설정"
   type        = map(string)

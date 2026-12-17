@@ -1,4 +1,5 @@
-# ECS Security Group
+# ECS 태스크 보안 그룹
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group
 resource "aws_security_group" "ecs_security_group" {
   for_each = var.ecs_security_group
 
@@ -11,7 +12,8 @@ resource "aws_security_group" "ecs_security_group" {
   })
 }
 
-# ECS Security Group Ingress Rule
+# ECS 태스크 인바운드 규칙
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule
 resource "aws_vpc_security_group_ingress_rule" "ecs_security_group_ingress_rule" {
   for_each = local.ecs_sg_ingress_all
 
@@ -24,7 +26,8 @@ resource "aws_vpc_security_group_ingress_rule" "ecs_security_group_ingress_rule"
   referenced_security_group_id = try(each.value.referenced_security_group_id, null)
 }
 
-# ECS Security Group Egress Rule
+# ECS 태스크 아웃바운드 규칙
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule
 resource "aws_vpc_security_group_egress_rule" "ecs_security_group_egress_rule" {
   for_each = local.ecs_sg_egress_all
 
@@ -37,7 +40,8 @@ resource "aws_vpc_security_group_egress_rule" "ecs_security_group_egress_rule" {
   referenced_security_group_id = try(each.value.referenced_security_group_id, null)
 }
 
-# ECS cluster
+# ECS 서비스용 클러스터
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecs_cluster
 resource "aws_ecs_cluster" "ecs_cluster" {
   for_each = var.ecs_cluster
 
@@ -52,7 +56,8 @@ resource "aws_ecs_cluster" "ecs_cluster" {
   })
 }
 
-# ECS task definition
+# ECS 컨테이너와 실행 역할을 지정하는 태스크 정의
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecs_task_definition
 resource "aws_ecs_task_definition" "ecs_task_definition" {
   for_each = var.ecs_task_definitions
 
@@ -94,7 +99,8 @@ resource "aws_ecs_task_definition" "ecs_task_definition" {
   })
 }
 
-# ECS service
+# ECS 서비스와 로드 밸런서 연결
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecs_service
 resource "aws_ecs_service" "ecs_service" {
   for_each = var.ecs_service
 
@@ -145,7 +151,8 @@ resource "aws_ecs_service" "ecs_service" {
   })
 }
 
-# ECS autoscaling appautoscaling target
+# ECS 서비스의 태스크 수 조정 범위
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/appautoscaling_target
 resource "aws_appautoscaling_target" "ecs_target" {
   for_each = var.ecs_appautoscaling_target
 
@@ -160,20 +167,21 @@ resource "aws_appautoscaling_target" "ecs_target" {
   ]
 }
 
-# ECS autoscaling scale out policy
+# ECS 태스크 단계별 확장 정책
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/appautoscaling_policy
 resource "aws_appautoscaling_policy" "ecs_policy_scale_out" {
   for_each = var.ecs_appautoscaling_target_policy
 
-  name               = each.value.scale_out.name                                         # AutoScaling 정책 이름
-  policy_type        = each.value.scale_out.policy_type                                  # AutoScaling 정책 타입(How to scale out?)
-  resource_id        = aws_appautoscaling_target.ecs_target[each.key].resource_id        # AutoScaling이 적용될 ECS 서비스 ID
-  scalable_dimension = aws_appautoscaling_target.ecs_target[each.key].scalable_dimension # AutoScaling이 적용될 리소스의 스케일링 속성(ecs:service:DesiredCount)
-  service_namespace  = aws_appautoscaling_target.ecs_target[each.key].service_namespace  # AWS 서비스 네임스페이스 (ecs, dynamodb, sagemaker 등)
+  name               = each.value.scale_out.name
+  policy_type        = each.value.scale_out.policy_type
+  resource_id        = aws_appautoscaling_target.ecs_target[each.key].resource_id
+  scalable_dimension = aws_appautoscaling_target.ecs_target[each.key].scalable_dimension
+  service_namespace  = aws_appautoscaling_target.ecs_target[each.key].service_namespace
 
   step_scaling_policy_configuration {
-    adjustment_type         = each.value.scale_out.step_scaling_policy_conf.adjustment_type         # AutoScaling 조정 방식(PercentChangeInCapacity)
-    cooldown                = each.value.scale_out.step_scaling_policy_conf.cooldown                # Auto Scaling 이벤트 후 다음 이벤트까지 대기 시간 (초)
-    metric_aggregation_type = each.value.scale_out.step_scaling_policy_conf.metric_aggregation_type # 측정 지표의 집계 방식 (Average 등)
+    adjustment_type         = each.value.scale_out.step_scaling_policy_conf.adjustment_type
+    cooldown                = each.value.scale_out.step_scaling_policy_conf.cooldown
+    metric_aggregation_type = each.value.scale_out.step_scaling_policy_conf.metric_aggregation_type
 
     dynamic "step_adjustment" {
       for_each = each.value.scale_out.step_scaling_policy_conf.step_adjustment
@@ -187,18 +195,19 @@ resource "aws_appautoscaling_policy" "ecs_policy_scale_out" {
   }
 }
 
-# ECS scaleout policy alarm
+# ECS 태스크 확장을 시작하는 CPU 사용률 경보
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm
 resource "aws_cloudwatch_metric_alarm" "ecs_cpu_scale_out_alert" {
   for_each = var.ecs_cpu_scale_out_alert
 
-  alarm_name          = each.value.alarm_name          # Cloudwatch 알람 이름
-  comparison_operator = each.value.comparison_operator # 메트릭 값과 임계값 비교할 때 사용할 연산자 지정(GreaterThanThreshold, LessThanThreshold)
-  evaluation_periods  = each.value.evaluation_periods  # 평가 기간(1)
-  metric_name         = each.value.metric_name         # 메트릭 이름 지정 -> CPUUtilization
-  namespace           = each.value.namespace           # 메트릭이 속한 네임스페이스 지정
-  period              = each.value.period              # 메트릭 데이터 집계 간격(초) 지정
-  statistic           = each.value.statistic           # 메트릭 통계 방식 지정(Average, Sum)
-  threshold           = each.value.threshold           # 알람 발동을 위한 임계값 지정
+  alarm_name          = each.value.alarm_name
+  comparison_operator = each.value.comparison_operator
+  evaluation_periods  = each.value.evaluation_periods
+  metric_name         = each.value.metric_name
+  namespace           = each.value.namespace
+  period              = each.value.period
+  statistic           = each.value.statistic
+  threshold           = each.value.threshold
 
   dimensions = {
     ClusterName = aws_ecs_cluster.ecs_cluster[each.value.dimensions.cluster_name].name

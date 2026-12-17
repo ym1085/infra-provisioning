@@ -1,10 +1,8 @@
-########################################
 # 프로젝트 기본 설정
-########################################
 variable "project_name" {
   description = "프로젝트 이름 설정"
   type        = string
-  default     = "commerce"
+  nullable    = false
 }
 
 variable "availability_zones" {
@@ -17,9 +15,7 @@ variable "env" {
   type        = string
 }
 
-########################################
 # 네트워크 설정
-########################################
 variable "vpc_id" {
   description = "VPC ID(이미 생성되어 있는 VPC ID를 data 통해 받아오거나, 아니면 생성된 VPC ID를 넣는다)"
   type        = string
@@ -30,9 +26,7 @@ variable "public_subnet_ids" {
   type        = list(string)
 }
 
-########################################
 # 로드밸런서 설정
-########################################
 variable "alb" {
   description = "Application Load Balancer 설정"
   type = map(object({
@@ -68,7 +62,7 @@ variable "alb_listener" {
 }
 
 variable "alb_listener_rule" {
-  description = "ALB listener rule"
+  description = "ALB 리스너의 요청 조건과 전달 규칙"
   type = map(object({
     type              = string
     path              = list(string)
@@ -79,7 +73,7 @@ variable "alb_listener_rule" {
 }
 
 variable "target_group" {
-  description = "Target group configuration"
+  description = "ALB 대상 그룹 설정"
   type = map(object({
     name        = string
     port        = number
@@ -101,9 +95,7 @@ variable "target_group" {
   }))
 }
 
-########################################
 # 보안그룹 설정
-########################################
 variable "alb_security_group" {
   description = "ALB 보안그룹 이름"
   type = map(object({
@@ -128,9 +120,7 @@ variable "alb_sg_rules" {
   default = {}
 }
 
-########################################
 # 공통 태그 설정
-########################################
 variable "tags" {
   description = "공통 태그 설정"
   type        = map(string)

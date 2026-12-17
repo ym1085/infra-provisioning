@@ -7,12 +7,10 @@ import subprocess
 from graphlib import CycleError, TopologicalSorter
 from ipaddress import IPv4Network
 from itertools import combinations
-from os.path import normpath
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import hcl2
-import yaml
 from lark.exceptions import LarkError
 
 
@@ -89,18 +87,18 @@ def check_allocations(proposed, reserved):
     return issues
 
 
-def read_tf(path):
+def read_tf(path, *, with_meta=False):
     try:
         if path.name.endswith(".tf.json"):
             raise ValueError("unsupported .tf.json")
         with path.open(encoding="utf-8") as source:
-            return hcl2.load(source)
+            return hcl2.load(source, with_meta=with_meta)
     except (LarkError, ValueError, UnicodeError) as error:
         raise ValueError(f"cannot inspect {path.name} ({type(error).__name__})") from None
 
 
-def resolve_state_address(stack, reference, owner_bucket):
-    """Only expand the legacy commerce templates, never evaluate arbitrary HCL."""
+def resolve_state_address(reference):
+    """Only accept explicit S3 addresses in the default workspace."""
     config = reference.get("config")
     if reference.get("backend") != "s3" or not isinstance(config, dict):
         return None
@@ -112,11 +110,6 @@ def resolve_state_address(stack, reference, owner_bucket):
     if not isinstance(key, str) or not isinstance(bucket, str):
         return None
 
-    if stack.parts[:4] == ("env", "stg", "apnortheast2", "commerce"):
-        if bucket == "${var.terraform_state_bucket_name}-${var.env}":
-            bucket = owner_bucket
-        key = key.replace("${var.env}", "stg").replace("${var.project_name}", "commerce")
-
     if not bucket or not key or "${" in bucket or "${" in key:
         return None
     return bucket, key
@@ -125,34 +118,34 @@ def resolve_state_address(stack, reference, owner_bucket):
 def check_state_graph(states, references):
     """Edges point from a consumer to the stack that owns its remote state."""
     issues = []
-    owners = {}
     graph = {}
     for (bucket, key), source in states.items():
         stack = source.parent
-        if stack in owners:
+        if stack in graph:
             issues.append(f"{source}: multiple backend declarations")
-        owners[stack] = bucket
         graph[stack] = set()
 
-        if len(stack.parts) < 5 or stack.parts[0] != "env":
-            issues.append(f"{source}: expected env/<environment>/<region>/<project>/<stack>")
+        if len(stack.parts) < 5 or stack.parts[0] != "environments":
+            issues.append(f"{source}: expected environments/<project>/<environment>/<region>/<stack>")
             continue
-        expected = stack.relative_to("env") / "terraform.tfstate"
+        # Preserve the original environment-first S3 key across directory moves.
+        _, project, environment, region, *name = stack.parts
+        expected = Path(environment, region, project, *name, "terraform.tfstate")
         if key != expected.as_posix() or "${" in bucket:
             issues.append(f"{source}: backend does not match stack path")
 
     for source, name, reference in references:
         consumer = source.parent
         label = f"{source} ({name})"
-        if consumer not in owners or len(consumer.parts) < 5:
+        if consumer not in graph or len(consumer.parts) < 5:
             issues.append(f"{label}: missing S3 backend")
             continue
 
-        address = resolve_state_address(consumer, reference, owners[consumer])
+        address = resolve_state_address(reference)
         if not address:
             issues.append(f"{label}: cannot verify remote state address")
             continue
-        if address[1].split("/")[0] != consumer.parts[1]:
+        if address[1].split("/")[0] != consumer.parts[2]:
             issues.append(f"{label}: cross-environment state reference")
             continue
 
@@ -161,7 +154,7 @@ def check_state_graph(states, references):
             issues.append(f"{label}: unknown state owner")
         elif target.parent == consumer:
             issues.append(f"{label}: self reference")
-        elif len(target.parent.parts) < 5 or target.parent.parts[1] != consumer.parts[1]:
+        elif len(target.parent.parts) < 5 or target.parent.parts[2] != consumer.parts[2]:
             issues.append(f"{label}: cross-environment state reference")
         else:
             graph[consumer].add(target.parent)
@@ -191,38 +184,12 @@ def check_skill_links(root):
     return issues
 
 
-def load_projects(root, issues):
-    config = yaml.safe_load((root / "atlantis.yaml").read_text())
-    version_file = Path(".terraform-version")
-    version = (root / version_file).read_text().strip()
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-        raise ValueError("expected an exact Terraform release")
-
-    projects = {}
-    for project in config["projects"]:
-        directory = Path(project["dir"])
-        if directory.is_absolute() or ".." in directory.parts:
-            raise ValueError("expected a relative Atlantis directory")
-        if directory in projects:
-            issues.append(f"{directory}: duplicate Atlantis project")
-        if project.get("workspace", "default") != "default":
-            issues.append(f"{directory}: only the default Atlantis workspace is supported")
-        if project.get("terraform_version") != version:
-            issues.append(f"{directory}: terraform_version must match {version_file}")
-        if not (root / directory / "main.tf").is_file():
-            issues.append(f"{directory}: missing main.tf")
-
-        autoplan = project.get("autoplan", {})
-        if autoplan.get("enabled", True) is not True:
-            issues.append(f"{directory}: Atlantis autoplan must be enabled")
-        # Git reports the changed source path, not the symlink that points at it.
-        patterns = {Path(normpath(directory / p)) for p in autoplan.get("when_modified", [])}
-        if version_file not in patterns:
-            issues.append(f"{directory}: missing Atlantis trigger for {version_file}")
-        projects[directory] = patterns
-    if not projects:
-        issues.append("no Atlantis projects")
-    return projects
+def stack_directories(root):
+    return {
+        path.parent.relative_to(root)
+        for path in (root / "environments").rglob("main.tf")
+        if ".terraform" not in path.parts
+    }
 
 
 def collect_backends(rel, hcl, states, issues):
@@ -256,15 +223,9 @@ def collect_references(rel, hcl, references, issues):
             issues.append(f"{rel}: only terraform_remote_state is allowed")
 
 
-def check_triggers(root, rel, hcl, patterns):
+def check_module_sources(root, rel, hcl):
     issues = []
     directory = root / rel.parent
-    path = root / rel
-    if path.is_symlink():
-        source = path.resolve().relative_to(root)
-        if source not in patterns:
-            issues.append(f"{rel}: missing Atlantis trigger for {source}")
-
     for call in hcl.get("module", []):
         for spec in call.values():
             source = spec.get("source", "")
@@ -274,13 +235,11 @@ def check_triggers(root, rel, hcl, patterns):
             target = (directory / source).resolve()
             if not target.is_relative_to(root / "modules/aws") or not target.is_dir():
                 issues.append(f"{rel}: invalid local module source")
-            elif target.relative_to(root) / "**/*.tf" not in patterns:
-                issues.append(f"{rel}: missing Atlantis trigger for {target.relative_to(root)}")
     return issues
 
 
 def terraform_paths(root):
-    for base in ("env", "environments", "modules"):
+    for base in ("environments", "modules"):
         for path in sorted((root / base).rglob("*.tf*")):
             rel = path.relative_to(root)
             if ".terraform" not in rel.parts and rel.name.endswith((".tf", ".tf.json")):
@@ -302,30 +261,56 @@ def check_subnet_pairs(project, data):
     return []
 
 
+def read_stack_inputs(root, stack, issues):
+    """Read only the two public input files Terraform loads for this stack."""
+    values = {}
+    for name in ("common.auto.tfvars", "terraform.tfvars"):
+        source = stack / name
+        path = root / source
+        if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
+            issues.append(f"{stack}: missing or invalid {source}")
+            return None
+        values[name] = read_tf(path)
+
+    expected = {"project_name": stack.parts[1], "env": stack.parts[2]}
+    if values["common.auto.tfvars"] != expected:
+        issues.append(f"{stack}: common inputs must match project and environment")
+    inputs = values["terraform.tfvars"]
+    allowed = (
+        {"vpc_cidr", "zones", "subnets", "enable_single_nat_gateway"}
+        if stack.name == "network" else {"kubernetes_version", "service_ipv4_cidr"}
+    )
+    if inputs.keys() != allowed:
+        issues.append(f"{stack}: unexpected or missing public stack inputs")
+        return None
+    return inputs
+
+
 def check_project_networks(root, projects, inventory):
-    """Use the same CIDR documents as Terraform, including in staged checks."""
+    """Compare the network and EKS inputs from each farm-market environment."""
     issues = []
     allocations = {}
-    for stack, patterns in projects.items():
-        if stack.parts[3:4] != ("farm-market",) or stack.parts[4:] not in {
+    for stack in sorted(projects):
+        if stack.parts[1:2] != ("farm-market",) or stack.parts[4:] not in {
             ("network",), ("compute", "eks"),
         }:
             continue
-        project = Path(*stack.parts[:4])
-        source = project / "_common/cidrs.json"
-        if source not in patterns:
-            issues.append(f"{stack}: missing Atlantis trigger for {source}")
-        path = root / source
-        if not path.is_file() or not path.resolve().is_relative_to(root):
-            issues.append(f"{stack}: missing or invalid {source}")
+        project = str(Path(*stack.parts[:4]))
+        inputs = read_stack_inputs(root, stack, issues)
+        if inputs is None:
             continue
-        if str(project) not in allocations:
-            data = parse_inventory(path.read_text())
-            issues.extend(check_subnet_pairs(project, data))
-            allocations[str(project)] = data
-        data = allocations[str(project)]
-        if stack.name == "eks" and data.get("eks") is not True:
-            issues.append(f"{stack}: EKS requires a Service CIDR")
+        data = allocations.setdefault(project, {"eks": False})
+        if stack.name == "network":
+            data.update(vpc=inputs["vpc_cidr"], zones=inputs["zones"], subnets=inputs["subnets"])
+        else:
+            data.update(eks=True, service=inputs["service_ipv4_cidr"])
+
+    for project in list(allocations):
+        if "vpc" not in allocations[project]:
+            issues.append(f"{project}: EKS requires network inputs")
+            del allocations[project]
+            continue
+        issues.extend(check_subnet_pairs(project, allocations[project]))
 
     if inventory is None:
         if allocations:
@@ -340,7 +325,23 @@ def check_project_networks(root, projects, inventory):
 
 def check_repo(root, inventory=None):
     issues = check_skill_links(root)
-    projects = load_projects(root, issues)
+    projects = stack_directories(root)
+    if not projects:
+        issues.append("no Terraform stacks")
+    version = (root / ".terraform-version").read_text().strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("expected an exact Terraform release")
+    for stack in sorted(projects):
+        if not (root / stack / ".terraform.lock.hcl").is_file():
+            issues.append(f"{stack}: missing provider lock")
+        provider = root / stack / "provider.tf"
+        if not provider.is_file() or not provider.resolve().is_relative_to(root):
+            issues.append(f"{stack}: missing or invalid provider.tf")
+        elif not any(
+            block.get("required_version") == f"= {version}"
+            for block in read_tf(provider).get("terraform", [])
+        ):
+            issues.append(f"{stack}: required_version must match .terraform-version")
     states = {}
     references = []
 
@@ -359,12 +360,12 @@ def check_repo(root, inventory=None):
             continue
         collect_backends(rel, hcl, states, issues)
         if rel.parent in projects:
-            issues.extend(check_triggers(root, rel, hcl, projects[rel.parent]))
-        elif rel.name in {"main.tf", "backend.tf"} or hcl.get("module") or rel in states.values():
-            issues.append(f"{rel}: missing Atlantis project")
+            issues.extend(check_module_sources(root, rel, hcl))
+        elif rel.name == "backend.tf" or hcl.get("module") or rel in states.values():
+            issues.append(f"{rel}: missing stack main.tf")
 
     backend_dirs = {source.parent for source in states.values()}
-    for directory in sorted(projects.keys() - backend_dirs):
+    for directory in sorted(projects - backend_dirs):
         issues.append(f"{directory}: missing S3 backend")
     issues.extend(check_state_graph(states, references))
     issues.extend(check_project_networks(root, projects, inventory))
@@ -398,7 +399,7 @@ def main():
             print("SKIP: external CIDR inventory not supplied")
     except (
         OSError, ValueError, KeyError, TypeError, AttributeError,
-        yaml.YAMLError, subprocess.CalledProcessError,
+        subprocess.CalledProcessError,
     ) as error:
         print(f"ERROR: cannot verify input ({type(error).__name__})")
         return 2

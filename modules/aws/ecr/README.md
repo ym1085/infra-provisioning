@@ -22,7 +22,7 @@
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_ecr_repository"></a> [ecr\_repository](#input\_ecr\_repository) | ECR repository | <pre>map(object({<br/>    ecr_repository_name      = string<br/>    ecr_image_tag_mutability = string<br/>    ecr_scan_on_push         = bool<br/>    ecr_force_delete         = bool<br/>    env                      = string<br/>  }))</pre> | n/a | yes |
+| <a name="input_ecr_repository"></a> [ecr\_repository](#input\_ecr\_repository) | 컨테이너 이미지를 저장할 ECR 리포지토리 설정 | <pre>map(object({<br/>    ecr_repository_name      = string<br/>    ecr_image_tag_mutability = string<br/>    ecr_scan_on_push         = bool<br/>    ecr_force_delete         = bool<br/>    env                      = string<br/>  }))</pre> | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | 공통 태그 설정 | `map(string)` | n/a | yes |
 
 ## Outputs

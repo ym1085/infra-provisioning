@@ -1,6 +1,4 @@
-########################################
 # 프로젝트 기본 설정
-########################################
 # 프로젝트 이름
 variable "project_name" {
   description = "프로젝트 이름 설정"
@@ -13,25 +11,19 @@ variable "env" {
   type        = string
 }
 
-########################################
 # 로드밸런서 설정
-########################################
 variable "alb_listener_arn" {
   description = "ALB Listener 이름 -> ARN Map 매핑"
   type        = map(string)
 }
 
-########################################
 # IAM 설정
-########################################
 variable "service_role_arn" {
-  description = "CodeDeploy Service Role ARN"
+  description = "CodeDeploy가 배포에 사용할 서비스 역할 ARN"
   type        = string
 }
 
-########################################
 # CI/CD 설정
-########################################
 # CodeDeploy Application 생성
 variable "codedeploy_app" {
   description = "CodeDeploy Application 생성"
@@ -109,9 +101,7 @@ variable "codedeploy_deployment_config" {
   }))
 }
 
-########################################
 # 공통 태그 설정
-########################################
 variable "tags" {
   description = "공통 태그 설정"
   type        = map(string)

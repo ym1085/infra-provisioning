@@ -5,7 +5,6 @@ locals {
     group.security_group_name => aws_security_group.ec2_security_group[key].id
   }
 
-
   # EC2 ingress rules (CIDR 기반)
   ec2_sg_cidr_ingress = {
     for item in flatten([

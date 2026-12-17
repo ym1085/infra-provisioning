@@ -5,11 +5,12 @@ from scripts.harness.check import check_state_graph
 
 
 def stack(name, env="dev", project="farm-market"):
-    return Path("env", env, "apnortheast2", project, name)
+    return Path("environments", project, env, "apnortheast2", name)
 
 
 def address(owner):
-    return (f"test-{owner.parts[1]}", str(owner.relative_to("env") / "terraform.tfstate"))
+    _, project, env, region, *name = owner.parts
+    return f"test-{env}", str(Path(env, region, project, *name, "terraform.tfstate"))
 
 
 def edge(consumer, owner):
@@ -87,13 +88,7 @@ class StateGraphTests(TestCase):
         ref[2]["workspace"] = "prod"
         self.assertIn("cannot verify", check_state_graph(self.states, [ref])[0])
 
-    def test_legacy_commerce_template(self):
-        network = stack("network", "stg", "commerce")
-        alb = stack("elb", "stg", "commerce")
-        states = {address(owner): owner / "backend.tf" for owner in (network, alb)}
-        ref = edge(alb, network)
-        ref[2]["config"] = {
-            "bucket": "${var.terraform_state_bucket_name}-${var.env}",
-            "key": "${var.env}/apnortheast2/${var.project_name}/network/terraform.tfstate",
-        }
-        self.assertEqual(check_state_graph(states, [ref]), [])
+    def test_reject_dynamic_backend(self):
+        ref = edge(self.alb, self.network)
+        ref[2]["config"]["bucket"] = "${var.bucket}"
+        self.assertIn("cannot verify", check_state_graph(self.states, [ref])[0])
