@@ -4,7 +4,7 @@
 
 ## 구조와 의존성
 
-루트는 `env/<환경>/<리전>/<프로젝트>/<스택>`에 둔다. 기존 스택은 각자 S3 backend와 잠금을 사용한다. 공통 provider 설정은 [\_common](env/stg/apnortheast2/commerce/_common)에 있다.
+루트는 `env/<환경>/<리전>/<프로젝트>/<스택>`에 둔다. 기존 스택은 각자 S3 backend와 잠금을 사용한다. 공통 provider 설정과 원격 state 입력 검증은 [\_common](env/stg/apnortheast2/commerce/_common)에 있다.
 
 | 스택 | AWS 모듈 | 읽는 state |
 | --- | --- | --- |
@@ -21,7 +21,7 @@
 
 ## 개발 환경
 
-[.terraform-version](.terraform-version)에 지정한 Terraform 1.11.4과 Git, Python 3.10 이상, uv, pre-commit, terraform-docs가 필요하다. tfenv를 사용한다면 루트에서 `tfenv install`을 실행한다. Terraform CLI 버전만 바꿀 때는 provider 잠금을 유지한다.
+[.terraform-version](.terraform-version)에 지정한 Terraform 1.17.3과 Git, Python 3.10 이상, uv, pre-commit, terraform-docs가 필요하다. tfenv를 사용한다면 루트에서 `tfenv install`을 실행한다. Terraform CLI 버전만 바꿀 때는 provider 잠금을 유지한다.
 
 ```bash
 pre-commit install
@@ -40,4 +40,4 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 
 ## 배포
 
-[Atlantis 설정과 전환 절차](docs/ATLANTIS.md)를 확인한다. 실제 적용은 PR에서 스택별 plan을 검토한 후 Atlantis로 실행한다. 로컬 `apply`와 `destroy`는 금지한다.
+[Atlantis 설정과 전환 절차](docs/ATLANTIS.md)를 확인한다. 실제 적용은 PR에서 스택별 plan을 검토한 후 Atlantis로 실행한다. 로컬 `apply`와 `destroy`는 금지한다. 각 스택의 Makefile은 `init`과 `plan`만 제공하며 실제 AWS 접근 권한과 입력값이 필요하다. `make plan`은 tf-summarize로 요약한 뒤 임시 plan을 정리한다.

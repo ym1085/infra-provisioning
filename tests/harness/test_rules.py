@@ -158,6 +158,17 @@ terraform {
         self.write_project(terraform_version="1.0.0")
         self.assert_issue("terraform_version")
 
+    def test_missing_version_trigger(self):
+        self.patterns.remove("../../../../../.terraform-version")
+        self.write_project()
+        self.assert_issue("missing Atlantis trigger for .terraform-version")
+
+    def test_link_name_does_not_watch_original_source(self):
+        self.patterns.remove("../_common/provider.tf")
+        self.patterns.append("provider.tf")
+        self.write_project()
+        self.assert_issue("_common/provider.tf")
+
     def test_disabled_autoplan(self):
         self.write_project(autoplan={"enabled": False, "when_modified": self.patterns})
         self.assert_issue("autoplan must be enabled")

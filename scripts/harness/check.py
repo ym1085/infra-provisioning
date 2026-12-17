@@ -200,7 +200,10 @@ def load_projects(root, issues):
         autoplan = project.get("autoplan", {})
         if autoplan.get("enabled", True) is not True:
             issues.append(f"{directory}: Atlantis autoplan must be enabled")
+        # Git reports the changed source path, not the symlink that points at it.
         patterns = {Path(normpath(directory / p)) for p in autoplan.get("when_modified", [])}
+        if version_file not in patterns:
+            issues.append(f"{directory}: missing Atlantis trigger for {version_file}")
         projects[directory] = patterns
     if not projects:
         issues.append("no Atlantis projects")
@@ -241,6 +244,11 @@ def collect_references(rel, hcl, references, issues):
 def check_triggers(root, rel, hcl, patterns):
     issues = []
     directory = root / rel.parent
+    path = root / rel
+    if path.is_symlink():
+        source = path.resolve().relative_to(root)
+        if source not in patterns:
+            issues.append(f"{rel}: missing Atlantis trigger for {source}")
 
     for call in hcl.get("module", []):
         for spec in call.values():
