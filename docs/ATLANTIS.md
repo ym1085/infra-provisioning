@@ -1,113 +1,25 @@
-# Atlantis Guide
+# 개인 저장소의 Atlantis 운영
 
-`atlantis.yaml`의 핵심 설정만 빠르게 보기 위한 문서다.
+현재 범위는 `ym1085/infra-provisioning`의 `dev` 브랜치를 대상으로 하는 `stg/commerce` 스택이다. [atlantis.yaml](../atlantis.yaml)은 프로젝트와 변경 감지 범위를 관리한다. 서버에서 [server.yaml](../atlantis/server.yaml)과 [repos.yaml](../atlantis/repos.yaml)을 읽어 명령과 실행 권한을 결정한다.
 
-## 파일 목적
+## 서버 전환
 
-| 파일               | 역할                                                              |
-| ------------------ | ----------------------------------------------------------------- |
-| `atlantis.yaml`    | Atlantis가 실제로 읽는 실행 설정                                  |
-| `docs/ATLANTIS.md` | 설정 필드 의미, 프로젝트 분리 기준, workflow 의도를 설명하는 문서 |
+1. 개인 저장소 전용 서버에서 기존 설정을 백업한다. 기존 PR의 plan은 재사용하지 않는다. 새 서버 설정과 프로젝트 설정을 함께 전환한다. 서버에 `commerce-stg-owner`가 등록되어야 새 프로젝트 설정을 사용할 수 있다.
+2. 검토한 두 YAML 파일을 PR 체크아웃과 분리된 `/etc/atlantis/`에 배치한다. 전용 서버에서는 `atlantis server --config=/etc/atlantis/server.yaml`을 사용한다. 공유 서버에서는 기존 저장소의 설정을 덮어쓰지 않는다.
+3. 서버에 GitHub 인증 정보, Webhook secret, stg 전용 AWS 권한과 각 스택의 필수 변수를 별도로 제공한다. 서버 환경변수 `AUTOPLAN_USER`에 자동 plan 시 Atlantis의 `USER_NAME`으로 전달되는 GitHub 봇 계정을 지정한다. 서버 관리 UI는 관리자만 접근할 수 있게 한다. 서버가 지정된 Terraform CLI를 내려받거나 해당 버전의 실행 파일을 사용할 수 있어야 한다. 로컬 tfvars는 전송되지 않는다.
+4. 소유자의 테스트 PR에서 자동 plan, 공통 파일 변경 시 대상 목록, 타인의 plan과 apply 거부를 확인한다. 실패하면 적용을 중단하고 이전 서버 설정과 저장소 설정을 함께 복구한다. 이미 적용된 state의 호환성은 별도로 확인한다.
 
-## `projects` 필드
+## 실행 조건
 
-스택별 Terraform 루트를 Atlantis project로 1:1 매핑한다.
+- 공개 저장소라서 포크 PR과 PR에서 정의한 임의 워크플로를 허용하지 않는다. `dev` 대상, 원본 저장소, 작성자 `ym1085`, 기본 workspace와 `stg/commerce` 경로를 확인한다.
+- [승인 요건](https://www.runatlantis.io/docs/command-requirements.html) 중 `approved`는 PR 작성자 외의 승인이 필요하다. 개인 stg는 `mergeable`과 `undiverged`를 검사하고 `ym1085`의 명시적 apply 요청만 허용한다. `undiverged`에는 `checkout-strategy: merge`가 필요하다. 이 설정을 prod에 상속하지 않는다.
+- plan은 소유자와 등록한 자동 실행 계정만 허용한다. 계정 지정이 없으면 소유자만 가능하다. 댓글로 Terraform에 추가 옵션을 전달하거나 잠금을 해제할 수 없다. 잠금은 관리자가 진행 중인 작업과 plan을 확인한 후 서버 UI에서 해제한다.
+- 전체 일괄 적용과 자동 병합은 끈다. 브랜치 보호에서 Atlantis의 apply 성공을 apply 전 병합 가능 조건으로 요구하면 진행이 막힐 수 있다.
+- [서버 측 저장소 설정](https://www.runatlantis.io/docs/server-side-repo-config.html)은 서버에서 독립적으로 관리한다. 저장소의 예시를 수정해도 서버에는 자동 반영되지 않는다.
 
-```yaml
-- name: commerce-stg-global
-  branch: /^dev$/
-  dir: env/stg/apnortheast2/commerce/global
-  terraform_version: "1.11.4"
-  autoplan:
-    enabled: true
-    when_modified:
-      - "*.tf"
-      - "*.tfvars"
-      - ".terraform.lock.hcl"
-      - "../../../../../modules/aws/iam/**/*.tf"
-      - "../../../../../modules/aws/acm/**/*.tf"
-      - "../../../../../modules/aws/route53/**/*.tf"
-  workflow: commerce-workflow-stg
-  plan_requirements: [mergeable]
-  apply_requirements: [approved]
-```
+## 변경 감지와 검증
 
-| 필드                            | 의미                                                       |
-| ------------------------------- | ---------------------------------------------------------- |
-| `name`                          | Atlantis UI와 로그에서 구분할 프로젝트 이름                |
-| `branch`                        | Atlantis가 동작할 대상 브랜치 조건                         |
-| `dir`                           | Terraform 명령을 실행할 디렉토리                           |
-| `terraform_version`             | 해당 프로젝트에서 사용할 Terraform CLI 버전                |
-| `delete_source_branch_on_merge` | PR merge 후 source branch 자동 삭제 여부                   |
-| `autoplan.enabled`              | PR 생성 또는 수정 시 자동으로 `plan`을 수행할지 여부       |
-| `autoplan.when_modified`        | 어떤 파일 변경이 이 project의 autoplan을 트리거하는지 정의 |
-| `workflow`                      | 이 project가 사용할 workflow 이름                          |
-| `plan_requirements`             | `plan` 실행 조건                                           |
-| `apply_requirements`            | `apply` 실행 조건                                          |
-
-## 프로젝트 분리 기준
-
-| Project 이름               | Terraform 루트(`dir`)                       | 참조 모듈               |
-| -------------------------- | ------------------------------------------- | ----------------------- |
-| `commerce-stg-global`      | `env/stg/apnortheast2/commerce/global`      | `iam`, `acm`, `route53` |
-| `commerce-stg-network`     | `env/stg/apnortheast2/commerce/network`     | `network`               |
-| `commerce-stg-ecr`         | `env/stg/apnortheast2/commerce/ecr`         | `ecr`                   |
-| `commerce-stg-elb`         | `env/stg/apnortheast2/commerce/elb`         | `elb`                   |
-| `commerce-stg-compute-ec2` | `env/stg/apnortheast2/commerce/compute/ec2` | `compute/ec2`           |
-| `commerce-stg-compute-ecs` | `env/stg/apnortheast2/commerce/compute/ecs` | `compute/ecs`           |
-| `commerce-stg-cicd`        | `env/stg/apnortheast2/commerce/cicd`        | `cicd/codedeploy`       |
-| `commerce-stg-storage`     | `env/stg/apnortheast2/commerce/storage`     | `s3`                    |
-
-- 각 디렉토리가 독립된 `backend.tf`를 가진다
-- state 파일이 스택별로 분리된다
-- `remote_state` 의존성 때문에 plan 범위를 스택 단위로 끊는 편이 안전하다
-
-## `autoplan.when_modified` 규칙
-
-| 범주                     | 패턴                                       |
-| ------------------------ | ------------------------------------------ |
-| 현재 루트 Terraform 파일 | `*.tf`                                     |
-| 현재 루트 변수 파일      | `*.tfvars`                                 |
-| 현재 루트 lock 파일      | `.terraform.lock.hcl`                      |
-| 참조 모듈 Terraform 파일 | `modules/aws/.../**/*.tf`에 대한 상대 경로 |
-
-모듈 상대 경로는 `dir` 기준으로 계산한다.
-
-| Project 이름               | `dir` 기준 모듈 상대 경로 예시                       |
-| -------------------------- | ---------------------------------------------------- |
-| `commerce-stg-global`      | `../../../../../modules/aws/iam/**/*.tf`             |
-| `commerce-stg-network`     | `../../../../../modules/aws/network/**/*.tf`         |
-| `commerce-stg-ecr`         | `../../../../../modules/aws/ecr/**/*.tf`             |
-| `commerce-stg-elb`         | `../../../../../modules/aws/elb/**/*.tf`             |
-| `commerce-stg-compute-ec2` | `../../../../../../modules/aws/compute/ec2/**/*.tf`  |
-| `commerce-stg-compute-ecs` | `../../../../../../modules/aws/compute/ecs/**/*.tf`  |
-| `commerce-stg-cicd`        | `../../../../../modules/aws/cicd/codedeploy/**/*.tf` |
-| `commerce-stg-storage`     | `../../../../../modules/aws/s3/**/*.tf`              |
-
-## `workflow` 필드
-
-모든 project는 같은 workflow를 사용한다.
-
-```yaml
-workflows:
-  commerce-workflow-stg:
-    plan:
-      steps:
-        - run: terraform fmt -check -diff
-        - init
-        - plan:
-            extra_args: ["-lock=true"]
-```
-
-| Workflow                | 단계         | 실행 내용                    | 의도                               |
-| ----------------------- | ------------ | ---------------------------- | ---------------------------------- |
-| `commerce-workflow-stg` | `plan` 1단계 | `terraform fmt -check -diff` | 포맷 불일치를 plan 전에 차단       |
-| `commerce-workflow-stg` | `plan` 2단계 | `terraform init`             | remote backend 초기화 수행         |
-| `commerce-workflow-stg` | `plan` 3단계 | `terraform plan -lock=true`  | state lock으로 동시 실행 충돌 완화 |
-
-## 운영 규칙
-
-| 설정                 | 현재 값       | 의미                                    |
-| -------------------- | ------------- | --------------------------------------- |
-| `plan_requirements`  | `[mergeable]` | PR이 merge 가능한 상태일 때만 plan 허용 |
-| `apply_requirements` | `[approved]`  | 승인 없는 apply 차단                    |
+- `when_modified`는 루트의 Terraform 파일과 lock 파일, 사용하는 모듈, 심볼릭 링크의 실제 원본을 감시한다. `_common/provider.tf`와 `.terraform-version`은 8개 루트, `_common/state_inputs.tf`는 원격 state를 읽는 4개 루트에 영향을 준다.
+- `.terraform-version`, `terraform_version`과 `required_version`은 같은 버전을 지정한다. 현재 Terraform은 1.17.3이다. 기존 provider 버전은 각 스택의 `.terraform.lock.hcl`로 유지한다.
+- 기본 제공 `init -lockfile=readonly` 후 프로젝트 버전의 Terraform으로 루트와 모듈 포맷을 확인한다. `validate`를 통과하면 `plan -lock=true`를 실행한다. 적용 단계는 Atlantis에 저장한 plan을 사용한다.
+- [의존성 표](../README.md#구조와-의존성)에서 변경한 출력의 소비자를 확인한다. 생산자 적용 후 해당 소비자마다 다시 plan한다. 예를 들어 네트워크 변경은 `atlantis plan -p commerce-stg-network`로 검토하고, 반영 후 `elb`와 `compute/ec2`, `compute/ecs`의 plan을 다시 확인한다.

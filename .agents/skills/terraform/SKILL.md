@@ -81,7 +81,7 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 1. 변경 루트와 모듈별로 `terraform fmt -check -diff`를 실행한다. 필요한 경우 격리된 작업 사본에서 `terraform init -backend=false` 후 `terraform validate`를 실행한다. 기존 lock 파일이 있으면 초기화 시 `-lockfile=readonly`를 사용한다.
 2. 테스트가 있다면 실제 리소스를 만들지 않는지 먼저 읽는다. 모의 provider와 `command = plan`을 사용하는 테스트를 선택해 `terraform test -filter=tests/<파일>.tftest.hcl`로 실행한다. 실제 계정과 연결되는 테스트를 자동 실행하지 않는다.
 3. 네트워크 변경은 정상 대역, 부분 중첩, VPC 밖 서브넷, 경계가 맞닿은 두 대역을 구분해 검증한다. 서비스 변경은 두 번째 서비스 추가, 기존 키 유지, 다른 서비스 권한 차단을 검증한다. 자동화가 없으면 검사 범위와 빠진 사례를 기록한다.
-4. 새 루트나 모듈은 Atlantis의 프로젝트 경로와 모듈 상대 경로를 대조한다. 공통 파일은 심볼릭 링크의 원본 경로를 감시한다. 서버 설정과 [운영 절차](../../../docs/ATLANTIS.md)를 대조한다. 환경별 승인 조건을 확인한다.
+4. 새 루트나 모듈은 Atlantis의 프로젝트 경로와 모듈 상대 경로를 대조한다. 공통 파일은 심볼릭 링크의 원본 경로를 감시한다. [서버 설정](../../../atlantis/repos.yaml)과 [운영 절차](../../../docs/ATLANTIS.md)를 대조한다. 개인 stg의 소유자 전용 권한을 다른 환경에 상속하지 않는다.
 5. plan을 검토할 때 예상한 자원과 실제 주소를 비교한다. VPC, 서브넷, 클러스터, 노드 그룹, EC2, ALB 교체와 S3 데이터 삭제, 권한 확대, 예상 비용 변화를 따로 보고한다. plan을 보지 못했다면 변경 수를 추정하지 않는다. 적용과 병합 전에 최신 PR의 plan을 검토한다. 기반 브랜치나 선행 스택의 출력이 바뀌면 영향받는 스택을 다시 plan한다. 실제 적용은 PR과 Atlantis 절차를 따른다.
 
 ## 5. 커밋 준비
