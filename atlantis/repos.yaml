@@ -3,7 +3,7 @@ repos:
   - id: github.com/ym1085/infra-provisioning
     workflow: commerce-stg-owner
     allowed_overrides: [workflow]
-    allowed_workflows: [commerce-stg-owner]
+    allowed_workflows: [commerce-stg-owner, farm-market-dev-owner]
     allow_custom_workflows: false
     autodiscover:
       mode: disabled
@@ -53,4 +53,22 @@ workflows:
         - run: *check_pr
         - run: *check_commerce
         - run: &check_owner 'test "$USER_NAME" = ym1085'
+        - apply
+
+  farm-market-dev-owner:
+    plan:
+      steps:
+        - run: *check_pr
+        - run: &check_farm_market |
+            set -eu
+            test "$REPO_REL_DIR" = env/dev/apnortheast2/farm-market/network
+        - run: *check_plan_user
+        - *init
+        - run: *validate
+        - *plan
+    apply:
+      steps:
+        - run: *check_pr
+        - run: *check_farm_market
+        - run: *check_owner
         - apply

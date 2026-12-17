@@ -32,7 +32,7 @@ class AtlantisTests(unittest.TestCase):
                 self.assertEqual(project["terraform_version"], version)
                 self.assertTrue((directory / ".terraform.lock.hcl").is_file())
 
-    def test_server_owns_staging_workflow(self):
+    def test_server_owns_workflows(self):
         self.assertNotIn("workflows", self.config)
         self.assertFalse(self.repo["allow_custom_workflows"])
         self.assertEqual(self.repo["allowed_overrides"], ["workflow"])
@@ -44,10 +44,9 @@ class AtlantisTests(unittest.TestCase):
         self.assertEqual(set(self.repo["apply_requirements"]), {"mergeable", "undiverged"})
 
         for project in self.config["projects"]:
-            if project["dir"].startswith("env/stg/apnortheast2/commerce/"):
-                self.assertEqual(project["branch"], "/^dev$/")
-                self.assertIn(project["workflow"], self.repo["allowed_workflows"])
-                self.assertIn(project["workflow"], self.policy["workflows"])
+            self.assertEqual(project["branch"], "/^dev$/")
+            self.assertIn(project["workflow"], self.repo["allowed_workflows"])
+            self.assertIn(project["workflow"], self.policy["workflows"])
 
     def test_staging_uses_reviewed_plan_and_owner_check(self):
         workflow = self.policy["workflows"]["commerce-stg-owner"]
@@ -116,3 +115,13 @@ class AtlantisTests(unittest.TestCase):
         project = dict(self.config["projects"][0], dir="env/stg/apnortheast2/commerce/_common")
         for command in ("plan", "apply"):
             self.assertFalse(self.run_guards(project, command))
+
+    def test_cannot_exchange_environment_workflows(self):
+        for project in self.config["projects"]:
+            for workflow in self.repo["allowed_workflows"]:
+                if workflow == project["workflow"]:
+                    continue
+                with self.subTest(project=project["name"], workflow=workflow):
+                    other = dict(project, workflow=workflow)
+                    self.assertFalse(self.run_guards(other, "plan"))
+                    self.assertFalse(self.run_guards(other, "apply"))

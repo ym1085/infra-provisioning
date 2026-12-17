@@ -36,16 +36,19 @@ def parse_cidr(value):
 
 def check_networks(document):
     """Check allocations, never route tables or ingress allow lists."""
-    issues = []
-    allocated = {}
-    proposed = document["environments"]
-    if not isinstance(proposed, dict) or not proposed:
-        raise ValueError("environments must be a nonempty map")
     if not isinstance(document["reserved"], list) or not document["reserved"]:
         raise ValueError("supply the reserved ranges for existing networks")
     reserved = [parse_cidr(cidr) for cidr in document["reserved"]]
     if len(set(reserved)) != len(reserved):
         raise ValueError("duplicate reserved CIDR")
+    return check_allocations(document["environments"], reserved)
+
+
+def check_allocations(proposed, reserved):
+    if not isinstance(proposed, dict) or not proposed:
+        raise ValueError("environments must be a nonempty map")
+    issues = []
+    allocated = {}
     for env, data in proposed.items():
         vpc = parse_cidr(data["vpc"])
         allocated[f"{env}.vpc"] = vpc
@@ -272,7 +275,40 @@ def terraform_paths(root):
                 yield rel
 
 
-def check_repo(root):
+def check_project_networks(root, projects, inventory):
+    """Use the same CIDR documents as Terraform, including in staged checks."""
+    issues = []
+    allocations = {}
+    for stack, patterns in projects.items():
+        if stack.parts[3:4] != ("farm-market",) or stack.parts[4:] not in {
+            ("network",), ("compute", "eks"),
+        }:
+            continue
+        project = Path(*stack.parts[:4])
+        source = project / "_common/cidrs.json"
+        if source not in patterns:
+            issues.append(f"{stack}: missing Atlantis trigger for {source}")
+        path = root / source
+        if not path.is_file() or not path.resolve().is_relative_to(root):
+            issues.append(f"{stack}: missing or invalid {source}")
+            continue
+        data = parse_inventory(path.read_text())
+        if stack.name == "eks" and data.get("eks") is not True:
+            issues.append(f"{stack}: EKS requires a Service CIDR")
+        allocations[str(project)] = data
+
+    if inventory is None:
+        if allocations:
+            issues.extend(check_allocations(allocations, []))
+    else:
+        extra = inventory.get("environments", {})
+        if not isinstance(extra, dict) or allocations.keys() & extra.keys():
+            raise ValueError("invalid or duplicated network inventory")
+        issues.extend(check_networks({**inventory, "environments": {**allocations, **extra}}))
+    return issues
+
+
+def check_repo(root, inventory=None):
     issues = check_skill_links(root)
     projects = load_projects(root, issues)
     states = {}
@@ -301,17 +337,18 @@ def check_repo(root):
     for directory in sorted(projects.keys() - backend_dirs):
         issues.append(f"{directory}: missing S3 backend")
     issues.extend(check_state_graph(states, references))
+    issues.extend(check_project_networks(root, projects, inventory))
     return issues
 
 
-def check_index():
+def check_index(inventory=None):
     """Check the same Git snapshot the commit will publish."""
     with TemporaryDirectory() as directory:
         subprocess.run(
             ["git", "checkout-index", "--all", f"--prefix={directory}/"],
             check=True,
         )
-        return check_repo(Path(directory).resolve())
+        return check_repo(Path(directory).resolve(), inventory)
 
 
 def main():
@@ -320,11 +357,15 @@ def main():
     parser.add_argument("--staged", action="store_true", help="inspect the Git index only")
     args = parser.parse_args()
     try:
-        issues = check_index() if args.staged else check_repo(Path(__file__).resolve().parents[2])
-        if args.networks:
-            issues.extend(check_networks(parse_inventory(args.networks.read_text())))
+        inventory = parse_inventory(args.networks.read_text()) if args.networks else None
+        if args.networks and not isinstance(inventory, dict):
+            raise ValueError("expected a network inventory")
+        if args.staged:
+            issues = check_index(inventory)
         else:
-            print("SKIP: CIDR inventory not supplied")
+            issues = check_repo(Path(__file__).resolve().parents[2], inventory)
+        if inventory is None:
+            print("SKIP: external CIDR inventory not supplied")
     except (
         OSError, ValueError, KeyError, TypeError, AttributeError,
         yaml.YAMLError, subprocess.CalledProcessError,

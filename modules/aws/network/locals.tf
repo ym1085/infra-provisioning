@@ -1,5 +1,5 @@
 locals {
-  project_name = var.project_name               # 프로젝트 이름
-  env          = var.env                        # 환경변수
-  az_count     = length(var.availability_zones) # 가용영역 개수
+  project_name = var.project_name
+  env          = var.env
+  az_count     = length(var.availability_zones)
 }
