@@ -30,7 +30,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 
 ## 네트워크 검증
 
-신규 네트워크를 설계할 때 검사 명령 끝에 `--networks <로컬 JSON 경로>`를 붙인다. 아래 값은 형식 설명을 위한 테스트 입력이며 실제 할당값이 아니다.
+`farm-market`의 network와 compute/eks에서 읽는 `_common/cidrs.json`은 기본 검사에 포함한다. 연결망이나 다른 후보와 대조할 때 검사 명령 끝에 `--networks <로컬 JSON 경로>`를 붙인다. 아래 값은 형식 설명을 위한 테스트 입력이며 실제 할당값이 아니다.
 
 ```json
 {
@@ -46,7 +46,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 }
 ```
 
-- `reserved`에는 기존 할당과 연결망을, `environments`에는 신규 환경을 모두 담는다. 실제 비교 자료는 로컬에서만 관리하고 외부 프로젝트 파일, tfvars, state를 입력하지 않는다.
+- `reserved`에는 기존 할당과 연결망을, `environments`에는 저장소에 아직 정의하지 않은 추가 후보만 담는다. 추가 후보가 없으면 `reserved`만 지정한다. 실제 비교 자료는 로컬에서만 관리하고 외부 프로젝트 파일, tfvars, state를 입력하지 않는다.
 - 환경별 `eks`에 사용 여부를 명시한다. `true`이면 `service`가 필수다. ECS나 EC2만 쓰는 환경은 `false`로 두고 `service`를 생략한다. VPC가 필요 없는 S3 단독 변경에는 네트워크 입력이 필요 없다.
-- 중복 JSON 키와 잘못된 IPv4 CIDR을 거부한다. 제공한 목록에서 VPC와 Service CIDR의 중첩, 기존 대역과 충돌, 서브넷의 포함 여부와 상호 중첩을 확인한다. 입력을 생략하면 CIDR은 미검증이다. 실제 Terraform 입력과 대조하고 누락된 계정, 별도 Pod 대역, AZ별 용량은 직접 검토한다.
+- 중복 JSON 키와 잘못된 IPv4 CIDR을 거부한다. 제공한 목록에서 VPC와 Service CIDR의 중첩, 기존 대역과 충돌, 서브넷의 포함 여부와 상호 중첩을 확인한다. `--networks`를 생략하면 외부 할당과의 중첩은 미검증이다. 실제 Terraform 입력과 대조하고 누락된 계정, 별도 Pod 대역, AZ별 용량은 직접 검토한다.
 - 검토 결과에는 자동 검사, 미검증 사항, 권한 및 교체 위험, 후속 결정을 구분한다. 검사 통과는 배포 승인이나 독립 리뷰를 대신하지 않는다.

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -95,10 +96,19 @@ class RepositoryTests(unittest.TestCase):
             "*.tf",
             "../../../../../.terraform-version",
             "../_common/provider.tf",
+            "../_common/cidrs.json",
             "../../../../../modules/aws/network/**/*.tf",
         ]
         self.write(".terraform-version", "1.17.3\n")
         self.write_project()
+        self.cidrs = self.stack.parent / "_common/cidrs.json"
+        self.network = {
+            "eks": True,
+            "vpc": "10.200.0.0/16",
+            "service": "172.24.0.0/16",
+            "subnets": {"public-a": "10.200.1.0/24", "private-a": "10.200.16.0/20"},
+        }
+        self.write(self.cidrs, json.dumps(self.network))
         self.write(
             self.stack / "main.tf",
             'module "vpc" { source = "../../../../../modules/aws/network" }',
@@ -191,3 +201,24 @@ terraform {
         self.patterns.remove("../../../../../modules/aws/network/**/*.tf")
         self.write_project()
         self.assert_issue("missing Atlantis trigger for modules/aws/network")
+
+    def test_check_cidrs_used_by_terraform(self):
+        self.network["service"] = self.network["vpc"]
+        self.write(self.cidrs, json.dumps(self.network))
+        self.assert_issue("allocation overlap")
+
+    def test_watch_cidr_file(self):
+        self.patterns.remove("../_common/cidrs.json")
+        self.write_project()
+        self.assert_issue("missing Atlantis trigger for env/dev/apnortheast2/farm-market/_common/cidrs.json")
+
+    def test_no_missing_cidr_file(self):
+        (self.root / self.cidrs).unlink()
+        self.assert_issue("missing or invalid")
+
+    def test_check_project_against_external_inventory(self):
+        self.assertFalse(check_repo(self.root, {"reserved": ["10.201.0.0/16"]}))
+        for value in ("10.200.1.0/24", "172.24.0.0/17"):
+            with self.subTest(value=value):
+                issues = check_repo(self.root, {"reserved": [value]})
+                self.assertTrue(any("reserved network" in issue for issue in issues))

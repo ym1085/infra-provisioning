@@ -1,10 +1,14 @@
 # infra-provisioning
 
-개인 AWS 인프라를 Terraform으로 관리한다. 현재 배포 단위는 [stg의 commerce](env/stg/apnortheast2/commerce) 8개 스택이다. PR의 대상 브랜치는 `dev`다. 새 프로젝트 `farm-market`은 설계 단계이며 [EKS 모듈](modules/aws/compute/eks/README.md)은 아직 비어 있다. Kubernetes 배포는 [kubernetes-gitops](https://github.com/ym1085/kubernetes-gitops)가 담당한다.
+개인 AWS 인프라를 Terraform으로 관리한다. [dev의 farm-market](env/dev/apnortheast2/farm-market)은 네트워크부터 구성한다. 기존 [stg의 commerce](env/stg/apnortheast2/commerce) 8개 스택과 state를 분리한다. 두 프로젝트의 PR 대상 브랜치는 `dev`다. Kubernetes 배포는 [kubernetes-gitops](https://github.com/ym1085/kubernetes-gitops)가 담당한다.
 
 ## 구조와 의존성
 
-루트는 `env/<환경>/<리전>/<프로젝트>/<스택>`에 둔다. 기존 스택은 각자 S3 backend와 잠금을 사용한다. 공통 provider 설정과 원격 state 입력 검증은 [\_common](env/stg/apnortheast2/commerce/_common)에 있다.
+루트는 `env/<환경>/<리전>/<프로젝트>/<스택>`에 둔다. 각 스택은 독립된 S3 state와 잠금을 사용한다.
+
+### commerce stg
+
+공통 provider 설정과 원격 state 입력 검증은 [\_common](env/stg/apnortheast2/commerce/_common)에 있다.
 
 | 스택 | AWS 모듈 | 읽는 state |
 | --- | --- | --- |
@@ -29,7 +33,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 uv run --no-project --with-requirements scripts/harness/requirements.txt python -B -m unittest discover -s tests/harness -v
 ```
 
-`pre-commit install`은 `pre-commit`과 `commit-msg` 훅을 함께 설치한다. uv는 처음 실행할 때 의존성을 준비한다. 네트워크 목록을 제공하지 않으면 CIDR 검사를 건너뛴다.
+`pre-commit install`은 `pre-commit`과 `commit-msg` 훅을 함께 설치한다. uv는 처음 실행할 때 의존성을 준비한다. farm-market CIDR은 기본 검사 대상이다. 별도 할당 목록을 제공하면 외부 네트워크와의 충돌도 확인한다.
 
 ## 커밋 전 확인
 
@@ -40,4 +44,4 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 
 ## 배포
 
-[Atlantis 설정과 전환 절차](docs/ATLANTIS.md)를 확인한다. 실제 적용은 PR에서 스택별 plan을 검토한 후 Atlantis로 실행한다. 로컬 `apply`와 `destroy`는 금지한다. 각 스택의 Makefile은 `init`과 `plan`만 제공하며 실제 AWS 접근 권한과 입력값이 필요하다. `make plan`은 tf-summarize로 요약한 뒤 임시 plan을 정리한다.
+[Atlantis 설정과 전환 절차](docs/ATLANTIS.md)를 확인한다. 실제 적용은 PR에서 스택별 plan을 검토한 후 Atlantis로 실행한다. 로컬 `apply`와 `destroy`는 금지한다. commerce 스택의 Makefile은 `init`과 `plan`만 제공하며 실제 AWS 접근 권한과 입력값이 필요하다. `make plan`은 tf-summarize로 요약한 뒤 임시 plan을 정리한다.
