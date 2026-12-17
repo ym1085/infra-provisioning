@@ -5,6 +5,14 @@ description: infra-provisioning의 커밋 준비, 스테이징 검토, terraform
 
 # 변경 전달
 
+## 브랜치와 병합 순서
+
+- 작업 브랜치는 최신 `dev`에서 만들고 이름은 소문자와 하이픈으로 작성한다.
+- 도구와 설정은 `chore/terraform-atlantis`, 오류 수정은 `fix/ec2-security-group`, 기능은 `feature/farm-market-network`, 문서는 `docs/terraform-guide` 형식을 따른다.
+- 기능 브랜치 접두사는 `feature/`로 통일한다. 기능 커밋의 타입은 `feat`를 사용한다.
+- 작업 브랜치에서 `dev`로 PR을 연다. 의존하는 변경은 선행 PR 병합 후 최신 `dev`를 기준으로 검증한다.
+- 작업 PR이 모두 병합되면 `dev`에서 원격 기본 브랜치로 PR을 연다. 각 PR의 변경 범위, 충돌, 검사 결과를 확인하고 승인받은 범위에서 병합한다. 공유 브랜치에는 직접 push하지 않는다.
+
 ## 커밋 전에
 
 1. `git status --short --branch`, `git diff`, `git diff --cached`로 기존 변경과 요청 범위를 구분한다. 메시지 초안 요청이면 초안만 작성한다.
