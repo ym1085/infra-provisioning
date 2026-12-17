@@ -44,9 +44,8 @@ variable "aws_region" {
 
 # VPC와 가용 영역별 서브넷
 variable "networks" {
-  description = "VPC 키별 대역과 서브넷 쌍. primary는 기존 이름과 단건 출력을 유지할 네트워크에만 지정한다."
+  description = "VPC 키별 대역과 서브넷 쌍."
   type = map(object({
-    primary          = optional(bool, false)
     vpc_cidr         = string
     nat_gateway_zone = optional(string)
     subnets = map(object({
@@ -58,11 +57,8 @@ variable "networks" {
   nullable = false
 
   validation {
-    condition = (
-      length(var.networks) > 0 &&
-      length([for network in var.networks : network if network.primary]) <= 1
-    )
-    error_message = "네트워크를 하나 이상 지정하고 primary는 한 곳에만 설정하세요."
+    condition     = length(var.networks) > 0
+    error_message = "네트워크를 하나 이상 지정하세요."
   }
 
   validation {

@@ -105,7 +105,6 @@ class RepositoryTests(unittest.TestCase):
         self.cidrs = self.stack / "terraform.tfvars"
         self.eks = self.stack.parent / "compute/eks"
         self.network = {
-            "primary": True,
             "vpc_cidr": "10.200.0.0/16",
             "nat_gateway_zone": "a",
             "subnets": {
@@ -114,7 +113,6 @@ class RepositoryTests(unittest.TestCase):
             },
         }
         self.cluster = {
-            "primary": True,
             "network_key": "main",
             "name": "sample-dev",
             "kubernetes_version": "1.36",
@@ -257,7 +255,7 @@ terraform {
         self.assert_issue("EKS requires at least two")
 
     def test_two_clusters_can_share_a_network(self):
-        self.clusters["extra"] = dict(self.cluster, primary=False, name="extra", service_ipv4_cidr="172.25.0.0/16")
+        self.clusters["extra"] = dict(self.cluster, name="extra", service_ipv4_cidr="172.25.0.0/16")
         self.cluster["node_groups"]["batch"] = deepcopy(self.cluster["node_groups"]["workers"])
         self.write_inputs()
         self.assertEqual(check_repo(self.root), [])
@@ -272,7 +270,7 @@ terraform {
             },
         }
         self.clusters["worker"] = dict(
-            self.cluster, primary=False, name="worker", network_key="extra", service_ipv4_cidr="172.25.0.0/16"
+            self.cluster, name="worker", network_key="extra", service_ipv4_cidr="172.25.0.0/16"
         )
         self.write_inputs()
         self.assertEqual(check_repo(self.root), [])
@@ -281,12 +279,12 @@ terraform {
         self.assert_issue("allocation overlap")
 
     def test_reject_duplicate_cluster_service_range(self):
-        self.clusters["overlap"] = dict(self.cluster, primary=False, name="overlap", service_ipv4_cidr="172.24.0.0/17")
+        self.clusters["overlap"] = dict(self.cluster, name="overlap", service_ipv4_cidr="172.24.0.0/17")
         self.write_inputs()
         self.assert_issue("allocation overlap")
 
     def test_reject_duplicate_vpc_range(self):
-        self.networks["overlap"] = dict(self.network, primary=False)
+        self.networks["overlap"] = dict(self.network)
         self.write_inputs()
         self.assert_issue("allocation overlap")
 
@@ -321,21 +319,23 @@ terraform {
         self.write_inputs()
         self.assert_issue("unexpected or missing public stack inputs")
 
-    def test_reject_multiple_primary_entries(self):
-        for entries in (self.networks, self.clusters):
-            entries["second"] = deepcopy(entries["main"])
-            self.write_inputs()
-            self.assert_issue("primary")
-            del entries["second"]
+    def test_no_migration_blocks_even_in_other_files(self):
+        self.write("modules/aws/network/aliases.tf", "moved { from = aws_vpc.old\n to = aws_vpc.this }")
+        self.assert_issue("state migration blocks")
+
+    def test_reject_legacy_primary_flag(self):
+        self.network["primary"] = True
+        self.write_inputs()
+        self.assert_issue("unexpected or missing public stack inputs")
 
     def test_reject_duplicate_cluster_names(self):
-        self.clusters["second"] = dict(self.cluster, primary=False, service_ipv4_cidr="172.26.0.0/16")
+        self.clusters["second"] = dict(self.cluster, service_ipv4_cidr="172.26.0.0/16")
         self.write_inputs()
         self.assert_issue("duplicate cluster name")
 
     def test_reject_case_insensitive_iam_name_collision(self):
         self.clusters["other"] = dict(
-            self.cluster, primary=False, name=self.cluster["name"].upper(), service_ipv4_cidr="172.26.0.0/16"
+            self.cluster, name=self.cluster["name"].upper(), service_ipv4_cidr="172.26.0.0/16"
         )
         self.write_inputs()
         self.assert_issue("duplicate cluster name")

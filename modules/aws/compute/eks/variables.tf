@@ -129,12 +129,12 @@ variable "node_groups" {
   }
 
   validation {
-    condition = alltrue(flatten([
-      for group in var.node_groups : [
+    condition = alltrue([
+      for group in var.node_groups : alltrue([
         for key, taint in group.taints :
         trimspace(key) != "" && contains(["NO_SCHEDULE", "NO_EXECUTE", "PREFER_NO_SCHEDULE"], taint.effect)
-      ]
-    ]))
+      ])
+    ])
     error_message = "taint 키와 effect를 확인하세요."
   }
 }

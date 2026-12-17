@@ -3,7 +3,7 @@
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/ami
 #---------------------------------------
 data "aws_ami" "amazon_ami" {
-  for_each = var.ec2_instance
+  for_each = local.enabled_instances
 
   most_recent = true
   owners      = [each.value.owners]

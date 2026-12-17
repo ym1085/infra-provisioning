@@ -3,10 +3,13 @@
 - Terraform만 사용하고 Terragrunt는 도입하지 않는다. 각 서비스에 필요한 VPC, EKS, ECS, EC2, ALB, S3 등을 선택한다. Kubernetes 배포는 `kubernetes-gitops`가 맡는다.
 - 루트는 `environments/<프로젝트>/<환경>/<리전>/<스택>/`에 둔다. 디렉터리 이동 시 기존 S3 state 주소를 보존한다. `infra-terraform`과 Fluent Bit은 비교용이다.
 - 같은 프로젝트, 환경, 리전 내에서 [허용된 방향](scripts/harness/state_policy.py)으로만 state를 읽는다. `dev`, `stg`, `prod` 간 모든 방향의 참조, 자기 참조와 순환 참조를 금지한다. 신규 네트워크는 기존 대역과 분리한다.
+- 배포 전인 현재 구조에는 `moved` 블록이나 이전 단건 출력 호환 코드를 넣지 않는다. state 변경은 금지한다.
 - **하드코딩 금지**. 설정, 입력, 출력 참조, 데이터 조회나 계산으로 해결할 수 없는 경우에만 고정값을 허용한다. [예외 사유](.agents/skills/terraform/SKILL.md#하드코딩-금지)를 코드와 PR에 남긴다.
 - [반복 단위와 자료형](.agents/skills/terraform/SKILL.md#반복-단위와-자료형)은 수명 주기, 고유 키, 순서의 의미로 결정한다. 자원 수가 늘어날 때 기존 주소를 유지한다.
 - `dynamic`은 반복하거나 생략할 수 있는 중첩 블록에만 사용한다. 고정된 단건 블록은 직접 작성한다.
 - `modules/` 아래 모든 리소스와 data 선언 바로 위에 [네 줄 주석](.agents/skills/terraform/SKILL.md#주석과-설명)을 붙인다. 위아래 구분선 사이에 한국어 용도와 해당 타입의 공식 `# Docs:` 링크를 적는다. 누락, 형식 오류, 잘못된 링크는 커밋과 CI에서 차단한다.
+- 같은 모듈에서 리소스 타입별 선언이 하나면 `this`, 여러 개면 역할명을 쓴다. `for_each` 항목 수는 선언 수와 무관하다.
+- 하드코딩과 3중 이상 반복을 금지한다. 중첩은 필요한 두 단계까지만 허용한다. 키와 실제 ID를 이름으로 구별하고 설정 묶음 사이에 빈 줄을 둔다.
 - 사람이 읽기 쉬운 이름과 짧은 함수로 책임을 나눈다. 자동화는 Python을 우선하고 반복 검증에 필요한 스크립트만 둔다.
 - 커밋 전에 `pre-commit run`으로 [코드 품질](.agents/skills/terraform/SKILL.md#주석과-설명)과 변경된 스택, 모듈과 호출자의 `terraform validate`를 통과해야 한다.
 - 먼저 변경 범위와 기존 diff를 확인한다. 비밀값과 state 원문을 노출하지 않는다. GitHub Actions는 PR 검증만 실행한다.

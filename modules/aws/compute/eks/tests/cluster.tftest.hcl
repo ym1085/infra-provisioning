@@ -47,7 +47,7 @@ run "private_cluster" {
       aws_eks_cluster.this.vpc_config[0].endpoint_private_access &&
       !aws_eks_cluster.this.vpc_config[0].endpoint_public_access &&
       aws_eks_cluster.this.vpc_config[0].subnet_ids == var.private_subnet_ids &&
-      aws_eks_node_group.workers["workers"].subnet_ids == var.private_subnet_ids &&
+      aws_eks_node_group.this["workers"].subnet_ids == var.private_subnet_ids &&
       aws_eks_cluster.this.kubernetes_network_config[0].service_ipv4_cidr == var.service_ipv4_cidr
     )
     error_message = "클러스터와 노드에는 지정한 프라이빗 서브넷을 사용하고 API 공개 접근은 꺼야 합니다."
@@ -57,20 +57,20 @@ run "private_cluster" {
     condition = (
       aws_eks_cluster.this.access_config[0].authentication_mode == "API" &&
       !aws_eks_cluster.this.access_config[0].bootstrap_cluster_creator_admin_permissions &&
-      aws_eks_access_policy_association.admin.principal_arn == var.admin_role_arn &&
-      aws_eks_access_policy_association.admin.access_scope[0].type == "cluster"
+      aws_eks_access_policy_association.this.principal_arn == var.admin_role_arn &&
+      aws_eks_access_policy_association.this.access_scope[0].type == "cluster"
     )
     error_message = "지정한 관리자 역할로 접근을 등록하고 클러스터 생성자의 자동 관리자 권한은 꺼야 합니다."
   }
 
   assert {
     condition = (
-      aws_vpc_security_group_ingress_rule.api_from_admin.referenced_security_group_id == output.admin_security_group_id &&
-      aws_vpc_security_group_ingress_rule.api_from_admin.security_group_id == output.cluster_security_group_id &&
-      aws_vpc_security_group_egress_rule.admin_to_api.security_group_id == output.admin_security_group_id &&
-      aws_vpc_security_group_egress_rule.admin_to_api.referenced_security_group_id == output.cluster_security_group_id &&
+      aws_vpc_security_group_ingress_rule.this.referenced_security_group_id == output.admin_security_group_id &&
+      aws_vpc_security_group_ingress_rule.this.security_group_id == output.cluster_security_group_id &&
+      aws_vpc_security_group_egress_rule.this.security_group_id == output.admin_security_group_id &&
+      aws_vpc_security_group_egress_rule.this.referenced_security_group_id == output.cluster_security_group_id &&
       alltrue([
-        for rule in [aws_vpc_security_group_ingress_rule.api_from_admin, aws_vpc_security_group_egress_rule.admin_to_api] :
+        for rule in [aws_vpc_security_group_ingress_rule.this, aws_vpc_security_group_egress_rule.this] :
         rule.ip_protocol == "tcp" && rule.from_port == 443 && rule.to_port == 443
       ])
     )
@@ -159,11 +159,11 @@ run "additional_node_group" {
 
   assert {
     condition = (
-      length(aws_eks_node_group.workers) == 2 &&
-      aws_eks_node_group.workers["batch"].capacity_type == "SPOT" &&
-      aws_eks_node_group.workers["batch"].scaling_config[0].desired_size == 0 &&
-      length(aws_eks_node_group.workers["workers"].taint) == 0 &&
-      length(aws_eks_node_group.workers["batch"].taint) == 2 &&
+      length(aws_eks_node_group.this) == 2 &&
+      aws_eks_node_group.this["batch"].capacity_type == "SPOT" &&
+      aws_eks_node_group.this["batch"].scaling_config[0].desired_size == 0 &&
+      length(aws_eks_node_group.this["workers"].taint) == 0 &&
+      length(aws_eks_node_group.this["batch"].taint) == 2 &&
       output.node_group_names["workers"] == "test-dev-workers" &&
       output.node_group_names["batch"] == "test-dev-batch"
     )

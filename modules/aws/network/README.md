@@ -5,7 +5,7 @@
 - `subnets`의 키마다 퍼블릭과 프라이빗 서브넷을 하나씩 만든다. 가용 영역과 `name_suffix`는 VPC 안에서 중복될 수 없다. 서브넷과 라우팅 테이블 연결은 같은 키를 사용한다.
 - `nat_gateway_zone`에 지정한 영역의 퍼블릭 서브넷에 NAT 게이트웨이를 배치한다. 모든 프라이빗 서브넷이 NAT를 공유하므로 영역 간 전송 비용과 단일 영역 장애에 유의한다. 생략하면 NAT와 프라이빗 인터넷 기본 경로를 만들지 않는다.
 - `public_subnet_tags`와 `private_subnet_tags`는 공통 태그보다 우선한다. 이름은 프로젝트, 환경, `name_suffix`로 만든다.
-- 신규 소비자는 `public_subnet_ids_by_zone`, `private_subnet_ids_by_zone`을 사용한다. 기존 목록 출력은 영역 키 순으로 정렬하므로 항목을 추가할 때 위치가 달라질 수 있다.
+- 영역별 배치에는 `public_subnet_ids_by_zone`, `private_subnet_ids_by_zone`을 사용한다. 목록 출력은 영역 키 순으로 정렬하므로 항목을 추가할 때 위치가 달라질 수 있다.
 
 <!-- BEGIN_TF_DOCS -->
 ## Providers
@@ -18,17 +18,17 @@
 
 | Name | Type |
 | ---- | ---- |
-| [aws_eip.nat](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip) | resource |
-| [aws_internet_gateway.igw](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/internet_gateway) | resource |
-| [aws_nat_gateway.shared](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/nat_gateway) | resource |
-| [aws_route.private_default](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
+| [aws_eip.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip) | resource |
+| [aws_internet_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/internet_gateway) | resource |
+| [aws_nat_gateway.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/nat_gateway) | resource |
+| [aws_route.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route) | resource |
 | [aws_route_table.private_route_table](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table) | resource |
 | [aws_route_table.public_route_table](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table) | resource |
 | [aws_route_table_association.private_route_table_association](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
 | [aws_route_table_association.public_route_table_association](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table_association) | resource |
 | [aws_subnet.private_subnet](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/subnet) | resource |
 | [aws_subnet.public_subnet](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/subnet) | resource |
-| [aws_vpc.main](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc) | resource |
+| [aws_vpc.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc) | resource |
 
 ## Inputs
 

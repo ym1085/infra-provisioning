@@ -44,9 +44,8 @@ variable "aws_region" {
 
 # 클러스터와 노드 그룹
 variable "clusters" {
-  description = "클러스터 키별 네트워크 참조와 관리형 노드 그룹. primary는 기존 단건 출력에 사용할 클러스터다."
+  description = "클러스터 키별 네트워크 참조와 관리형 노드 그룹."
   type = map(object({
-    primary            = optional(bool, false)
     network_key        = string
     name               = string
     kubernetes_version = string
@@ -69,11 +68,10 @@ variable "clusters" {
   validation {
     condition = (
       length(var.clusters) > 0 &&
-      length([for cluster in var.clusters : cluster if cluster.primary]) <= 1 &&
       length(distinct([for cluster in var.clusters : lower(cluster.name)])) == length(var.clusters) &&
       length(distinct([for cluster in var.clusters : cluster.service_ipv4_cidr])) == length(var.clusters)
     )
-    error_message = "IAM 역할 충돌을 막기 위해 이름은 대소문자를 무시하고 비교합니다. 이름과 서비스 대역은 중복할 수 없고 기본 클러스터는 최대 하나입니다."
+    error_message = "IAM 역할 충돌을 막기 위해 이름은 대소문자를 무시하고 비교합니다. 이름과 서비스 대역은 중복할 수 없습니다."
   }
 
   validation {

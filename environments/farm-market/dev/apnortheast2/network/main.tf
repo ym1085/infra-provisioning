@@ -2,7 +2,7 @@ module "network" {
   source   = "../../../../../modules/aws/network"
   for_each = var.networks
 
-  project_name = each.value.primary ? var.project_name : "${var.project_name}-${each.key}"
+  project_name = "${var.project_name}-${each.key}"
   env          = var.env
   tags         = local.tags
 

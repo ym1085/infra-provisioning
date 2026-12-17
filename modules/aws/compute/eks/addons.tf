@@ -42,5 +42,5 @@ resource "aws_eks_addon" "coredns" {
 
   tags = merge(var.tags, { Name = "${var.name}-coredns" })
 
-  depends_on = [aws_eks_node_group.workers]
+  depends_on = [aws_eks_node_group.this]
 }

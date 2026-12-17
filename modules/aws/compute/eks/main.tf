@@ -48,7 +48,7 @@ resource "aws_eks_cluster" "this" {
 # 프라이빗 서브넷의 워크로드별 관리형 노드 그룹
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_node_group
 #---------------------------------------
-resource "aws_eks_node_group" "workers" {
+resource "aws_eks_node_group" "this" {
   for_each = var.node_groups
 
   cluster_name    = aws_eks_cluster.this.name

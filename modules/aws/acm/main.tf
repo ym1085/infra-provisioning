@@ -4,12 +4,12 @@
 #---------------------------------------
 resource "aws_acm_certificate" "create_certificate" {
   for_each = {
-    for key, value in var.acm_certificate : key => value
-    if value.mode == "create"
+    for key, certificate in var.acm_certificate : key => certificate
+    if certificate.mode == "create"
   }
 
   domain_name               = each.value.domain_name
-  subject_alternative_names = [each.value.subject_alternative_names]
+  subject_alternative_names = each.value.subject_alternative_names
   validation_method         = each.value.dns_validate ? "DNS" : "EMAIL"
 
   lifecycle {
@@ -28,11 +28,10 @@ resource "aws_acm_certificate" "create_certificate" {
 #---------------------------------------
 resource "aws_acm_certificate" "import_certificate" {
   for_each = {
-    for key, value in var.acm_certificate : key => value
-    if value.mode == "import"
+    for key, certificate in var.acm_certificate : key => certificate
+    if certificate.mode == "import"
   }
 
-  domain_name       = each.value.domain_name
   certificate_body  = each.value.certificate_body
   private_key       = each.value.private_key
   certificate_chain = each.value.certificate_chain
@@ -46,15 +45,13 @@ resource "aws_acm_certificate" "import_certificate" {
 # ACM 도메인 소유권 검증용 CNAME 레코드
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record
 #---------------------------------------
-resource "aws_route53_record" "acm_validation_record" {
+resource "aws_route53_record" "this" {
   for_each = local.acm_validation_records
 
   name            = each.value.name
   type            = each.value.type
-  ttl             = 300
+  ttl             = var.validation_record_ttl
   records         = [each.value.record]
   allow_overwrite = true
   zone_id         = var.route_zone_ids[each.value.zone]
-
-  depends_on = [aws_acm_certificate.create_certificate]
 }

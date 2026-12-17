@@ -6,10 +6,12 @@ variable "iam_custom_role" {
     name        = optional(string)
     description = optional(string)
     version     = optional(string)
+
     statement = object({
       Sid    = optional(string)
       Action = string
       Effect = string
+
       Principal = object({
         Service = string
       })
@@ -25,6 +27,7 @@ variable "iam_custom_policy" {
     name        = optional(string)
     description = optional(string)
     version     = optional(string)
+
     statement = optional(object({
       Sid      = optional(string)
       Action   = optional(list(string))
@@ -43,23 +46,28 @@ variable "iam_managed_policy" {
     arn  = string
     env  = string
   }))
+
+  validation {
+    condition     = length(setintersection(keys(var.iam_custom_policy), keys(var.iam_managed_policy))) == 0
+    error_message = "관리형 정책과 직접 정의한 정책에 서로 다른 키를 사용하세요."
+  }
 }
 
 # 사용자가 생성한 역할에 정책 연결
 variable "iam_policy_attachment" {
   description = "IAM Policy를 Role에 연결"
   type = map(object({
-    role_name   = optional(string)
-    policy_name = optional(string)
+    role_key   = string
+    policy_key = string
   }))
 }
 
-# EC2에 붙힐 IAM instance profile
+# EC2 인스턴스 프로파일
 variable "iam_instance_profile" {
   description = "EC2에 연결할 IAM 인스턴스 프로파일"
   type = map(object({
-    name      = string
-    role_name = string
+    name     = string
+    role_key = string
   }))
 }
 
