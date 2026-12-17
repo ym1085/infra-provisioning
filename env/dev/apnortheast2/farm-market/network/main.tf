@@ -2,7 +2,7 @@ locals {
   cidrs = jsondecode(file("${path.module}/../_common/cidrs.json"))
 
   # 서브넷 인덱스를 유지하려면 새 가용 영역을 목록 끝에 추가한다.
-  zones = ["a", "c"]
+  zones = local.cidrs.zones
 }
 
 module "network" {

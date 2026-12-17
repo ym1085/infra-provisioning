@@ -16,6 +16,13 @@ import yaml
 from lark.exceptions import LarkError
 
 
+PRIVATE_IPV4 = (
+    IPv4Network("10.0.0.0/8"),
+    IPv4Network("172.16.0.0/12"),
+    IPv4Network("192.168.0.0/16"),
+)
+
+
 def parse_inventory(text):
     """Reject duplicate JSON keys before an allocation can be overwritten."""
 
@@ -55,7 +62,12 @@ def check_allocations(proposed, reserved):
         if not isinstance(data.get("eks"), bool):
             raise ValueError("specify whether this environment uses EKS")
         if data["eks"]:
-            allocated[f"{env}.service"] = parse_cidr(data["service"])
+            service = parse_cidr(data["service"])
+            if not 12 <= service.prefixlen <= 24 or not any(
+                service.subnet_of(network) for network in PRIVATE_IPV4
+            ):
+                issues.append(f"{env}.service must be an RFC 1918 network with prefix /12 to /24")
+            allocated[f"{env}.service"] = service
         elif "service" in data:
             raise ValueError("unexpected Kubernetes Service CIDR without EKS")
         subnets = data["subnets"]
@@ -275,6 +287,21 @@ def terraform_paths(root):
                 yield rel
 
 
+def check_subnet_pairs(project, data):
+    """Each zone index creates one public and one private subnet."""
+    zones = data.get("zones")
+    if not isinstance(zones, list) or not zones or any(
+        not isinstance(zone, str) or not re.fullmatch("[a-z]", zone) for zone in zones
+    ):
+        return [f"{project}: expected a list of zone suffixes"]
+    if len(set(zones)) != len(zones) or (data.get("eks") and len(zones) < 2):
+        return [f"{project}: zones must be unique and EKS requires at least two"]
+    expected = {f"{role}-{zone}" for zone in zones for role in ("public", "private")}
+    if set(data["subnets"]) != expected:
+        return [f"{project}: expected public and private subnets for each zone"]
+    return []
+
+
 def check_project_networks(root, projects, inventory):
     """Use the same CIDR documents as Terraform, including in staged checks."""
     issues = []
@@ -292,10 +319,13 @@ def check_project_networks(root, projects, inventory):
         if not path.is_file() or not path.resolve().is_relative_to(root):
             issues.append(f"{stack}: missing or invalid {source}")
             continue
-        data = parse_inventory(path.read_text())
+        if str(project) not in allocations:
+            data = parse_inventory(path.read_text())
+            issues.extend(check_subnet_pairs(project, data))
+            allocations[str(project)] = data
+        data = allocations[str(project)]
         if stack.name == "eks" and data.get("eks") is not True:
             issues.append(f"{stack}: EKS requires a Service CIDR")
-        allocations[str(project)] = data
 
     if inventory is None:
         if allocations:

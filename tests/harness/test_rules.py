@@ -27,6 +27,16 @@ class NetworkTests(unittest.TestCase):
                 self.dev["service"] = value
                 check_networks(self.inventory)
 
+    def test_service_cidr_must_be_wholly_private_and_valid_for_eks(self):
+        for cidr in ["192.168.0.0/15", "10.0.0.0/11", "172.25.0.0/25", "203.0.113.0/24"]:
+            with self.subTest(cidr=cidr):
+                self.dev["service"] = cidr
+                self.assertTrue(any("RFC 1918" in issue for issue in check_networks(self.inventory)))
+        for cidr in ["192.168.0.0/16", "172.16.0.0/12", "10.11.12.0/24"]:
+            with self.subTest(cidr=cidr):
+                self.dev["service"] = cidr
+                self.assertEqual(check_networks(self.inventory), [])
+
     def test_duplicate_network_keys(self):
         for text in (
             '{"environments": {"dev": {}, "dev": {}}}',
@@ -106,7 +116,13 @@ class RepositoryTests(unittest.TestCase):
             "eks": True,
             "vpc": "10.200.0.0/16",
             "service": "172.24.0.0/16",
-            "subnets": {"public-a": "10.200.1.0/24", "private-a": "10.200.16.0/20"},
+            "zones": ["a", "c"],
+            "subnets": {
+                "public-a": "10.200.1.0/24",
+                "private-a": "10.200.16.0/20",
+                "public-c": "10.200.2.0/24",
+                "private-c": "10.200.32.0/20",
+            },
         }
         self.write(self.cidrs, json.dumps(self.network))
         self.write(
@@ -222,3 +238,15 @@ terraform {
             with self.subTest(value=value):
                 issues = check_repo(self.root, {"reserved": [value]})
                 self.assertTrue(any("reserved network" in issue for issue in issues))
+
+    def test_each_zone_needs_both_subnets(self):
+        del self.network["subnets"]["private-c"]
+        self.write(self.cidrs, json.dumps(self.network))
+        self.assert_issue("public and private subnets")
+
+    def test_eks_needs_two_distinct_zones(self):
+        for zones in (["a"], ["a", "a"]):
+            with self.subTest(zones=zones):
+                self.network["zones"] = zones
+                self.write(self.cidrs, json.dumps(self.network))
+                self.assert_issue("EKS requires at least two")
