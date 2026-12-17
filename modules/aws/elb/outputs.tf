@@ -1,5 +1,3 @@
-# modules/aws/load_balancer/outputs.tf
-
 output "alb_arns" {
   description = "생성된 N개의 ALB의 ARN 반환"
   value = {

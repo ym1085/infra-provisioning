@@ -1,1 +1,0 @@
-../../_common/state_inputs.tf

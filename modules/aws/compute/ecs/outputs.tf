@@ -1,5 +1,3 @@
-# modules/aws/compute/ecs/outputs.tf
-
 output "ecs_cluster_id" {
   description = "ECS Cluster ID 반환"
   value = {

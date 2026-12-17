@@ -31,13 +31,21 @@ class CommitTests(unittest.TestCase):
         hooks = yaml.safe_load(config.read_text())["repos"][0]["hooks"]
         protection = next(h for h in hooks if h["id"] == "protect-local-files")
         self.assertEqual(protection["language"], "fail")
+        excluded = re.compile(protection["exclude"])
+        base = "environments/farm-market/dev/apnortheast2"
+        for stack in ("network", "compute/eks"):
+            for name in ("common.auto.tfvars", "terraform.tfvars"):
+                self.assertRegex(f"{base}/{stack}/{name}", excluded)
+        self.assertNotRegex(f"{base}/network/local.auto.tfvars", excluded)
+        self.assertNotRegex(f"{base}/compute/ec2/terraform.tfvars", excluded)
         pattern = re.compile(protection["files"])
         for path in (
-            "tfplan", "env/dev/tfplan.json", "env/run.tfplan", "run.tfplan.json",
-            "terraform.tfvars", "env/prod.auto.tfvars.json", "backup.tfstate.1",
-            "env/.terraform/terraform.tfstate", "modules/aws/compute/ec2/keypair/id",
+            "tfplan", "environments/dev/tfplan.json", "environments/run.tfplan", "run.tfplan.json",
+            "terraform.tfvars", "environments/prod.auto.tfvars.json", "backup.tfstate.1",
+            "environments/.terraform/terraform.tfstate", "modules/aws/compute/ec2/keypair/id",
             "keys/test.pem", "local.key", ".env",
         ):
             self.assertRegex(path, pattern)
+            self.assertNotRegex(path, excluded)
         for path in ("network/main.tf", ".terraform.lock.hcl", "README.md", "config.tfvars.example"):
             self.assertNotRegex(path, pattern)

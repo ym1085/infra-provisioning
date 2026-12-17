@@ -1,8 +1,0 @@
-# 개인 저장소 전용 서버. GitHub 인증 정보와 Webhook 비밀값은 서버에서 주입한다.
-repo-allowlist: github.com/ym1085/infra-provisioning
-repo-config: /etc/atlantis/repos.yaml
-checkout-strategy: merge
-allow-fork-prs: false
-allow-commands: version,plan,apply
-disable-apply-all: true
-automerge: false

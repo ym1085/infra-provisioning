@@ -1,4 +1,4 @@
-# VPC
+# 서브넷과 라우팅 테이블을 배치할 VPC
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr

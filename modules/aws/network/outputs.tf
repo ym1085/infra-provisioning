@@ -1,5 +1,3 @@
-# modules/aws/network/outputs.tf
-
 output "vpc_id" {
   description = "생성된 VPC ID"
   value       = aws_vpc.main.id

@@ -1,0 +1,60 @@
+name: Terraform checks
+
+"on":
+  pull_request:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      AWS_EC2_METADATA_DISABLED: "true"
+      TF_WORKSPACE: default
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Read Terraform version
+        id: cli
+        run: |
+          version=$(cat .terraform-version)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ steps.cli.outputs.version }}
+          terraform_wrapper: false
+
+      - name: Install validation tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          python3 -m venv venv
+          venv/bin/python -m pip install -r "$GITHUB_WORKSPACE/scripts/harness/requirements.txt"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 https://github.com/terraform-docs/terraform-docs/releases/download/v0.25.1/terraform-docs-v0.25.1-linux-amd64.tar.gz -o docs.tar.gz
+          echo "246f1a3211c9dbbed4c4af82b856dbd40acda78816ac8cdb5203c2869b659c76  docs.tar.gz" | sha256sum -c -
+          tar -xzf docs.tar.gz -C venv/bin terraform-docs
+
+      - name: Check configuration and module docs
+        run: |
+          python -B scripts/harness/check.py
+          python -B -m unittest discover -s tests/harness
+          terraform-docs --output-check .
+
+      - name: Validate stacks and run mocked plans
+        run: |
+          mkdir -p "$RUNNER_TEMP/providers"
+          export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/providers"
+          python -B -m scripts.harness.validate

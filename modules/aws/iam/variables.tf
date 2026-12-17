@@ -1,6 +1,4 @@
-########################################
 # IAM 설정
-########################################
 # 사용자가 생성하는 역할
 variable "iam_custom_role" {
   description = "IAM Role 생성"
@@ -58,16 +56,14 @@ variable "iam_policy_attachment" {
 
 # EC2에 붙힐 IAM instance profile
 variable "iam_instance_profile" {
-  description = "IAM instance profile"
+  description = "EC2에 연결할 IAM 인스턴스 프로파일"
   type = map(object({
     name      = string
     role_name = string
   }))
 }
 
-####################
 # 공통 태그 설정
-####################
 variable "tags" {
   description = "공통 태그 설정"
   type        = map(string)

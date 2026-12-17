@@ -1,6 +1,4 @@
-########################################
 # 프로젝트 기본 설정
-########################################
 variable "project_name" {
   description = "프로젝트 이름 설정"
   type        = string
@@ -32,9 +30,7 @@ variable "env" {
   default     = "stg"
 }
 
-########################################
 # 네트워크 설정
-########################################
 variable "vpc_id" {
   description = "VPC ID 설정"
   type        = string
@@ -60,9 +56,7 @@ variable "private_subnet_ids" {
   type        = list(string)
 }
 
-########################################
-# Modules - ECS
-########################################
+# ECS 서비스 설정
 variable "ecs_cluster" {
   description = "ECS Cluster 설정"
   type = map(object({
@@ -204,7 +198,7 @@ variable "ecs_appautoscaling_target_policy" {
 }
 
 variable "ecs_cpu_scale_out_alert" {
-  description = "ECS CPU Scale Out Alert Policy"
+  description = "ECS 서비스의 CPU 사용률 기반 확장 경보 설정"
   type = map(object({
     alarm_name          = string
     comparison_operator = string
@@ -222,22 +216,18 @@ variable "ecs_cpu_scale_out_alert" {
   }))
 }
 
-########################################
 # 로드밸런서 설정
-########################################
 variable "alb_tg_arn" {
-  description = "AWS ECS ALB TG ARN"
+  description = "ECS 서비스에 연결할 ALB 대상 그룹 ARN"
   type        = map(string)
 }
 
 variable "alb_listener_arn" {
-  description = "AWS ECS ALB LISTENER ARN"
+  description = "ECS 서비스에 연결할 ALB 리스너 ARN"
   type        = map(string)
 }
 
-########################################
 # 공통 태그 설정
-########################################
 variable "tags" {
   description = "공통 태그 설정"
   type        = map(string)

@@ -135,6 +135,10 @@ dist
 *.tfstate.*
 *.tfvars
 *.tfvars.json
+!/environments/farm-market/dev/apnortheast2/compute/eks/common.auto.tfvars
+!/environments/farm-market/dev/apnortheast2/compute/eks/terraform.tfvars
+!/environments/farm-market/dev/apnortheast2/network/common.auto.tfvars
+!/environments/farm-market/dev/apnortheast2/network/terraform.tfvars
 .terraform.tfstate.lock.info
 tfplan
 tfplan.*
