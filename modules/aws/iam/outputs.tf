@@ -1,7 +1,5 @@
-# modules/aws/security/outputs.tf
-
 output "iam_role_ids" {
-  description = "Map of IAM role IDs"
+  description = "설정 키별 IAM 역할 ID"
   value = {
     for key, role in try(aws_iam_role.custom_role, {}) :
     key => role.id
@@ -9,7 +7,7 @@ output "iam_role_ids" {
 }
 
 output "iam_role_names" {
-  description = "Map of IAM role names"
+  description = "설정 키별 IAM 역할 이름"
   value = {
     for key, role in try(aws_iam_role.custom_role, {}) :
     key => role.name
@@ -17,7 +15,7 @@ output "iam_role_names" {
 }
 
 output "iam_role_arns" {
-  description = "Map of IAM role ARNs"
+  description = "설정 키별 IAM 역할 ARN"
   value = {
     for key, role in try(aws_iam_role.custom_role, {}) :
     key => role.arn
@@ -25,7 +23,7 @@ output "iam_role_arns" {
 }
 
 output "iam_policy_ids" {
-  description = "Map of IAM policy IDs"
+  description = "설정 키별 IAM 정책 ID"
   value = {
     for key, policy in merge(
       try(aws_iam_policy.custom_policy, {}),
@@ -36,7 +34,7 @@ output "iam_policy_ids" {
 }
 
 output "iam_policy_names" {
-  description = "Map of IAM policy names"
+  description = "설정 키별 IAM 정책 이름"
   value = {
     for key, policy in merge(
       try(aws_iam_policy.custom_policy, {}),
@@ -47,7 +45,7 @@ output "iam_policy_names" {
 }
 
 output "iam_policy_arns" {
-  description = "Map of IAM policy ARNs"
+  description = "설정 키별 IAM 정책 ARN"
   value = {
     for key, policy in merge(
       try(aws_iam_policy.custom_policy, {}),
@@ -58,7 +56,7 @@ output "iam_policy_arns" {
 }
 
 output "iam_instance_profile" {
-  description = "Map of IAM instance profiles"
+  description = "인스턴스 프로파일 이름별 IAM 프로파일 정보"
   value = {
     for key, profile in try(aws_iam_instance_profile.ec2_iam_instance_profile, {}) :
     profile.name => profile

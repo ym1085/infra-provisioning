@@ -3,8 +3,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
-
 from scripts.harness.check import check_networks, check_repo, parse_inventory
 
 
@@ -101,17 +99,10 @@ class RepositoryTests(unittest.TestCase):
             self.write(f".agents/skills/{name}/SKILL.md", name)
         (self.root / ".claude").mkdir()
         (self.root / ".claude/skills").symlink_to("../.agents/skills")
-        self.stack = Path("env/dev/apnortheast2/farm-market/network")
-        self.patterns = [
-            "*.tf",
-            "../../../../../.terraform-version",
-            "../_common/provider.tf",
-            "../_common/cidrs.json",
-            "../../../../../modules/aws/network/**/*.tf",
-        ]
+        self.stack = Path("environments/farm-market/dev/apnortheast2/network")
         self.write(".terraform-version", "1.17.3\n")
-        self.write_project()
-        self.cidrs = self.stack.parent / "_common/cidrs.json"
+        self.cidrs = self.stack / "terraform.tfvars"
+        self.eks = self.stack.parent / "compute/eks"
         self.network = {
             "eks": True,
             "vpc": "10.200.0.0/16",
@@ -124,7 +115,7 @@ class RepositoryTests(unittest.TestCase):
                 "private-c": "10.200.32.0/20",
             },
         }
-        self.write(self.cidrs, json.dumps(self.network))
+        self.write_inputs()
         self.write(
             self.stack / "main.tf",
             'module "vpc" { source = "../../../../../modules/aws/network" }',
@@ -138,17 +129,35 @@ terraform {
 }
 """)
         self.write("modules/aws/network/main.tf", 'resource "aws_vpc" "default" {}')
-        self.write(self.stack.parent / "_common/provider.tf", "terraform {}")
-        (self.root / self.stack / "provider.tf").symlink_to("../_common/provider.tf")
+        provider = 'terraform { required_version = "= 1.17.3" }'
+        self.write(self.stack.parent / "shared/provider.tf", provider)
+        self.write(self.eks / "provider.tf", provider)
+        for stack in (self.stack, self.eks):
+            self.write(stack / ".terraform.lock.hcl", "")
+        (self.root / self.stack / "provider.tf").symlink_to("../shared/provider.tf")
 
-    def write_project(self, **overrides):
-        project = {
-            "dir": str(self.stack),
-            "terraform_version": "1.17.3",
-            "autoplan": {"when_modified": self.patterns},
-            **overrides,
-        }
-        self.write("atlantis.yaml", yaml.safe_dump({"projects": [project]}))
+    def write_inputs(self):
+        for stack in (self.stack, self.eks):
+            self.write(stack / "common.auto.tfvars", 'project_name = "farm-market"\nenv = "dev"')
+        self.write(self.cidrs, (
+            f'vpc_cidr = "{self.network["vpc"]}"\n'
+            f'zones = {json.dumps(self.network["zones"])}\n'
+            f'subnets = {json.dumps(self.network["subnets"])}\n'
+            'enable_single_nat_gateway = true'
+        ))
+        self.write(self.eks / "terraform.tfvars", (
+            f'service_ipv4_cidr = "{self.network["service"]}"\n'
+            'kubernetes_version = "1.36"'
+        ))
+        self.write(self.eks / "main.tf", "locals {}")
+        self.write(self.eks / "backend.tf", """
+terraform {
+  backend "s3" {
+    bucket = "example"
+    key    = "dev/apnortheast2/farm-market/compute/eks/terraform.tfstate"
+  }
+}
+""")
 
     def write(self, name, text):
         path = self.root / name
@@ -174,30 +183,15 @@ terraform {
         path = self.stack.parent / "other/state.tf"
         backend = (self.root / self.stack / "backend.tf").read_text()
         self.write(path, backend.replace("/network/", "/other/"))
-        self.assert_issue(f"{path}: missing Atlantis project")
-
-    def test_nondefault_workspace(self):
-        self.write_project(workspace="prod")
-        self.assert_issue("workspace")
+        self.assert_issue(f"{path}: missing stack main.tf")
 
     def test_version_mismatch(self):
-        self.write_project(terraform_version="1.0.0")
-        self.assert_issue("terraform_version")
+        self.write(".terraform-version", "1.0.0")
+        self.assert_issue("required_version")
 
-    def test_missing_version_trigger(self):
-        self.patterns.remove("../../../../../.terraform-version")
-        self.write_project()
-        self.assert_issue("missing Atlantis trigger for .terraform-version")
-
-    def test_link_name_does_not_watch_original_source(self):
-        self.patterns.remove("../_common/provider.tf")
-        self.patterns.append("provider.tf")
-        self.write_project()
-        self.assert_issue("_common/provider.tf")
-
-    def test_disabled_autoplan(self):
-        self.write_project(autoplan={"enabled": False, "when_modified": self.patterns})
-        self.assert_issue("autoplan must be enabled")
+    def test_missing_provider_lock(self):
+        (self.root / self.stack / ".terraform.lock.hcl").unlink()
+        self.assert_issue("missing provider lock")
 
     def test_resource_and_state_boundaries(self):
         self.write(self.stack / "extra.tf", 'resource "aws_vpc" "direct" {}')
@@ -211,22 +205,26 @@ terraform {
         self.write(self.stack.parent / "other/backend.tf", backend)
         issues = check_repo(self.root)
         self.assertTrue(any("duplicate state" in x for x in issues))
-        self.assertTrue(any("missing Atlantis project" in x for x in issues))
+        self.assertTrue(any("missing stack main.tf" in x for x in issues))
 
-    def test_missing_module_trigger(self):
-        self.patterns.remove("../../../../../modules/aws/network/**/*.tf")
-        self.write_project()
-        self.assert_issue("missing Atlantis trigger for modules/aws/network")
+    def test_missing_module_source(self):
+        (self.root / "modules/aws/network/main.tf").unlink()
+        (self.root / "modules/aws/network").rmdir()
+        self.assert_issue("invalid local module source")
 
     def test_check_cidrs_used_by_terraform(self):
         self.network["service"] = self.network["vpc"]
-        self.write(self.cidrs, json.dumps(self.network))
+        self.write_inputs()
         self.assert_issue("allocation overlap")
 
-    def test_watch_cidr_file(self):
-        self.patterns.remove("../_common/cidrs.json")
-        self.write_project()
-        self.assert_issue("missing Atlantis trigger for env/dev/apnortheast2/farm-market/_common/cidrs.json")
+    def test_reject_wrong_common_environment(self):
+        self.write(self.eks / "common.auto.tfvars", 'project_name = "farm-market"\nenv = "prod"')
+        self.assert_issue("common inputs must match")
+
+    def test_reject_account_in_public_inputs(self):
+        with (self.root / self.cidrs).open("a") as inputs:
+            inputs.write('\ndev_aws_account_id = "000000000000"')
+        self.assert_issue("unexpected or missing public stack inputs")
 
     def test_no_missing_cidr_file(self):
         (self.root / self.cidrs).unlink()
@@ -241,12 +239,12 @@ terraform {
 
     def test_each_zone_needs_both_subnets(self):
         del self.network["subnets"]["private-c"]
-        self.write(self.cidrs, json.dumps(self.network))
+        self.write_inputs()
         self.assert_issue("public and private subnets")
 
     def test_eks_needs_two_distinct_zones(self):
         for zones in (["a"], ["a", "a"]):
             with self.subTest(zones=zones):
                 self.network["zones"] = zones
-                self.write(self.cidrs, json.dumps(self.network))
+                self.write_inputs()
                 self.assert_issue("EKS requires at least two")

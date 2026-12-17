@@ -28,7 +28,7 @@
 | ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_iam_custom_policy"></a> [iam\_custom\_policy](#input\_iam\_custom\_policy) | IAM 사용자 생성 정책 | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    version     = optional(string)<br/>    statement = optional(object({<br/>      Sid      = optional(string)<br/>      Action   = optional(list(string))<br/>      Effect   = optional(string)<br/>      Resource = optional(list(string))<br/>    }))<br/>    env = string<br/>  }))</pre> | n/a | yes |
 | <a name="input_iam_custom_role"></a> [iam\_custom\_role](#input\_iam\_custom\_role) | IAM Role 생성 | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    version     = optional(string)<br/>    statement = object({<br/>      Sid    = optional(string)<br/>      Action = string<br/>      Effect = string<br/>      Principal = object({<br/>        Service = string<br/>      })<br/>    })<br/>    env = string<br/>  }))</pre> | n/a | yes |
-| <a name="input_iam_instance_profile"></a> [iam\_instance\_profile](#input\_iam\_instance\_profile) | IAM instance profile | <pre>map(object({<br/>    name      = string<br/>    role_name = string<br/>  }))</pre> | n/a | yes |
+| <a name="input_iam_instance_profile"></a> [iam\_instance\_profile](#input\_iam\_instance\_profile) | EC2에 연결할 IAM 인스턴스 프로파일 | <pre>map(object({<br/>    name      = string<br/>    role_name = string<br/>  }))</pre> | n/a | yes |
 | <a name="input_iam_managed_policy"></a> [iam\_managed\_policy](#input\_iam\_managed\_policy) | IAM 관리형 정책 | <pre>map(object({<br/>    name = string<br/>    arn  = string<br/>    env  = string<br/>  }))</pre> | n/a | yes |
 | <a name="input_iam_policy_attachment"></a> [iam\_policy\_attachment](#input\_iam\_policy\_attachment) | IAM Policy를 Role에 연결 | <pre>map(object({<br/>    role_name   = optional(string)<br/>    policy_name = optional(string)<br/>  }))</pre> | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | 공통 태그 설정 | `map(string)` | n/a | yes |
@@ -37,11 +37,11 @@
 
 | Name | Description |
 | ---- | ----------- |
-| <a name="output_iam_instance_profile"></a> [iam\_instance\_profile](#output\_iam\_instance\_profile) | Map of IAM instance profiles |
-| <a name="output_iam_policy_arns"></a> [iam\_policy\_arns](#output\_iam\_policy\_arns) | Map of IAM policy ARNs |
-| <a name="output_iam_policy_ids"></a> [iam\_policy\_ids](#output\_iam\_policy\_ids) | Map of IAM policy IDs |
-| <a name="output_iam_policy_names"></a> [iam\_policy\_names](#output\_iam\_policy\_names) | Map of IAM policy names |
-| <a name="output_iam_role_arns"></a> [iam\_role\_arns](#output\_iam\_role\_arns) | Map of IAM role ARNs |
-| <a name="output_iam_role_ids"></a> [iam\_role\_ids](#output\_iam\_role\_ids) | Map of IAM role IDs |
-| <a name="output_iam_role_names"></a> [iam\_role\_names](#output\_iam\_role\_names) | Map of IAM role names |
+| <a name="output_iam_instance_profile"></a> [iam\_instance\_profile](#output\_iam\_instance\_profile) | 인스턴스 프로파일 이름별 IAM 프로파일 정보 |
+| <a name="output_iam_policy_arns"></a> [iam\_policy\_arns](#output\_iam\_policy\_arns) | 설정 키별 IAM 정책 ARN |
+| <a name="output_iam_policy_ids"></a> [iam\_policy\_ids](#output\_iam\_policy\_ids) | 설정 키별 IAM 정책 ID |
+| <a name="output_iam_policy_names"></a> [iam\_policy\_names](#output\_iam\_policy\_names) | 설정 키별 IAM 정책 이름 |
+| <a name="output_iam_role_arns"></a> [iam\_role\_arns](#output\_iam\_role\_arns) | 설정 키별 IAM 역할 ARN |
+| <a name="output_iam_role_ids"></a> [iam\_role\_ids](#output\_iam\_role\_ids) | 설정 키별 IAM 역할 ID |
+| <a name="output_iam_role_names"></a> [iam\_role\_names](#output\_iam\_role\_names) | 설정 키별 IAM 역할 이름 |
 <!-- END_TF_DOCS -->

@@ -1,5 +1,3 @@
-# modules/aws/compute/ec2/outputs.tf
-
 output "ec2_security_group_id" {
   description = "EC2 보안그룹 ID 목록"
   value = {

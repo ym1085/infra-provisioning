@@ -1,4 +1,5 @@
 # CodeDeploy Application 생성
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/codedeploy_app
 resource "aws_codedeploy_app" "codedeploy_app" {
   for_each = var.codedeploy_app
 
@@ -11,12 +12,13 @@ resource "aws_codedeploy_app" "codedeploy_app" {
 }
 
 # CodeDeploy Application 배포 그룹 생성
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/codedeploy_deployment_group
 resource "aws_codedeploy_deployment_group" "codedeploy_deployment_group" {
   for_each = var.codedeploy_deployment_group
 
-  app_name               = aws_codedeploy_app.codedeploy_app[each.value.app_name].name # CodeDeploy Application명 지정
-  deployment_group_name  = "${each.value.deployment_group_name}-${each.value.env}"     # 배포 그룹명
-  deployment_config_name = each.value.deployment_config_name                           # 배포 그룹 방식 (CodeDeployDefault.ECSAllAtOnce)
+  app_name               = aws_codedeploy_app.codedeploy_app[each.value.app_name].name
+  deployment_group_name  = "${each.value.deployment_group_name}-${each.value.env}"
+  deployment_config_name = each.value.deployment_config_name
   service_role_arn       = var.service_role_arn
 
   # 배포 실패 시 자동 롤백 설정
@@ -33,8 +35,12 @@ resource "aws_codedeploy_deployment_group" "codedeploy_deployment_group" {
     }
 
     terminate_blue_instances_on_deployment_success {
-      action                           = each.value.blue_green_deployment_config.terminate_blue_instances_on_deployment_success.action
-      termination_wait_time_in_minutes = each.value.blue_green_deployment_config.terminate_blue_instances_on_deployment_success.termination_wait_time_in_minutes
+      action = (
+        each.value.blue_green_deployment_config.terminate_blue_instances_on_deployment_success.action
+      )
+      termination_wait_time_in_minutes = (
+        each.value.blue_green_deployment_config.terminate_blue_instances_on_deployment_success.termination_wait_time_in_minutes
+      )
     }
   }
 
@@ -54,11 +60,15 @@ resource "aws_codedeploy_deployment_group" "codedeploy_deployment_group" {
   load_balancer_info {
     target_group_pair_info {
       prod_traffic_route { # 실제 트래픽이 전달 될 ALB 리스너 ARN
-        listener_arns = [var.alb_listener_arn[each.value.load_balancer_info.target_group_pair_info.prod_traffic_route.listener_arns]]
+        listener_arns = [
+          var.alb_listener_arn[each.value.load_balancer_info.target_group_pair_info.prod_traffic_route.listener_arns]
+        ]
       }
 
       test_traffic_route { # 테스트 트래픽이 전달 될 ALB 리스너 ARN
-        listener_arns = [var.alb_listener_arn[each.value.load_balancer_info.target_group_pair_info.test_traffic_route.listener_arns]]
+        listener_arns = [
+          var.alb_listener_arn[each.value.load_balancer_info.target_group_pair_info.test_traffic_route.listener_arns]
+        ]
       }
 
       # Blue/Green 타겟그룹 연결
@@ -77,6 +87,7 @@ resource "aws_codedeploy_deployment_group" "codedeploy_deployment_group" {
 }
 
 # CodeDeploy Application의 배포 구성 생성
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/codedeploy_deployment_config
 resource "aws_codedeploy_deployment_config" "codedeploy_deployment_config" {
   for_each = var.codedeploy_deployment_config
 
