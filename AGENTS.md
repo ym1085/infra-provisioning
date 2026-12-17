@@ -8,7 +8,7 @@
 - 커밋 전에 `pre-commit run`으로 [코드 품질](.agents/skills/terraform/SKILL.md#주석과-설명)과 변경된 스택, 모듈과 호출자의 `terraform validate`를 통과해야 한다.
 - 먼저 변경 범위와 기존 diff를 확인한다. GitHub Actions는 PR 검증만 실행한다. 실제 배포는 별도 승인 절차를 구성한 후 진행한다. 로컬 apply와 destroy는 금지한다. 비밀값과 state 원문을 노출하지 않는다.
 - 한국어로 파일 링크와 행 번호, 검증 결과와 미확인 사항만 간결하게 보고한다. 검토 요청만 받았다면 파일을 수정하지 않는다.
-- 작업 브랜치는 `chore/`, `fix/`, `feature/`, `docs/` 중 하나를 사용한다. `dev`와 기본 브랜치에는 직접 push하지 않는다.
+- 작업 브랜치는 `chore/`, `fix/`, `feature/`, `docs/` 중 하나를 사용한다. `dev`와 기본 브랜치에는 직접 push하지 않는다. 작업이 끝나면 [병합 확인 후](.agents/skills/commit/SKILL.md#작업-브랜치-정리) 원격과 로컬 작업 브랜치를 모두 삭제한다.
 
 ## 작업별 지침
 
