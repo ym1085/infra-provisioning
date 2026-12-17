@@ -1,6 +1,6 @@
 ---
 name: terraform
-description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, EC2, S3, ALB와 서비스 권한을 설계하거나 구현하고, Atlantis 설정과 plan의 영향 범위를 검토할 때 사용한다. Helm 차트만 변경하는 작업은 제외한다.
+description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, EC2, S3, ALB와 서비스 권한을 설계하거나 구현하고, GitHub Actions 설정과 plan의 영향 범위를 검토할 때 사용한다. Helm 차트만 변경하는 작업은 제외한다.
 ---
 
 # 개인 인프라 Terraform 작업 절차
@@ -9,9 +9,9 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 
 ## 1. 대상과 기존 의존성 확인
 
-- 대상 프로젝트, 환경, 리전, 스택 경로, AWS 계정의 확인 여부를 구분한다. 로컬 브랜치 이름으로 배포 환경을 추측하지 않는다. 현재 `commerce`는 `dev` 브랜치 조건으로 `stg`를 다룬다.
-- [atlantis.yaml](../../../atlantis.yaml)의 `dir`, `workflow`, `autoplan.when_modified`를 실제 루트와 대조한다. 루트의 `backend.tf`, `provider.tf`, `main.tf`, 입력, 출력, 원격 상태 참조를 확인한다. 모듈 변경은 해당 모듈을 호출하는 모든 루트로 검토를 확대한다.
-- 현재 commerce의 독립 스택은 global, network, ecr, storage다. elb는 network를, compute/ec2는 global과 network를, compute/ecs는 global과 network와 elb를, cicd는 global과 elb를 참조한다. 변경 시 실제 코드에서 다시 확인한다.
+- 대상 프로젝트, 환경, 리전, 스택 경로, AWS 계정의 확인 여부를 구분한다. 로컬 브랜치 이름으로 배포 환경을 추측하지 않는다.
+- [PR 검사](../../../.github/workflows/terraform.yml)가 변경된 스택을 포함하는지 확인한다. 루트의 `backend.tf`, `provider.tf`, `main.tf`, 입력, 출력, 원격 상태 참조를 확인한다. 모듈 변경은 해당 모듈을 호출하는 모든 루트로 검토를 확대한다.
+- network는 독립 스택이고 compute/eks는 같은 환경의 network만 참조한다.
 - 신규 루트의 경로와 state key는 기존 배포와 충돌하지 않게 정한다. 기존 key, 모듈 주소, 반복 키를 바꾸면 대상 리소스와 이전 및 복구 방안을 먼저 밝힌다. 폴더 이동을 state 이전으로 간주하지 않는다.
 
 ## 2. farm-market 스택과 서비스 경계 설계
@@ -41,11 +41,12 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 
 ## 3. 구현 규칙
 
+- farm-market은 스택마다 provider.tf, variables.tf, common.auto.tfvars(프로젝트와 환경), terraform.tfvars(스택 설정)를 직접 둔다. 계정 ID와 관리자 역할은 실제 배포 시 환경변수로 주입한다.
 - AWS 리소스는 `modules/aws/` 아래에 둔다. 루트는 provider, backend, 입력, 모듈 호출, 출력 연결만 맡긴다. 루트의 `remote_state.tf`에는 `data "terraform_remote_state"`만 둔다. 공통 모듈에서 특정 환경의 state를 직접 읽지 않는다.
 - 신규 모듈은 `main.tf`, `variables.tf`, `outputs.tf`, `locals.tf`로 역할을 나눈다. 별도 데이터 조회가 필요하면 `data.tf`를 둔다. 입력 타입과 필요한 검증 조건, 출력 소비자를 명확히 한다.
 - 반복 자원은 서비스명이나 AZ처럼 유지되는 키로 `for_each`를 쓴다. 순서가 고정된 경우에만 `count`를 사용한다. 기존 인덱스를 키로 바꿀 때 주소별 매핑과 교체 여부를 확인한다.
 - 태그 지원 자원은 `tags = merge(var.tags, { Name = ... })`를 사용한다. 이름은 프로젝트, 환경, 용도를 입력으로 조합한다. IAM 정책은 `aws_iam_policy_document` 또는 `jsonencode`로 작성하고 대상과 작업, 신뢰 조건을 서비스 범위로 제한한다.
-- [.terraform-version](../../../.terraform-version), Atlantis의 `terraform_version`과 루트의 `required_version`을 일치시킨다. CLI 버전을 변경할 때도 기존 provider lock 파일을 보존한다. 실제 계정 정보나 비밀값은 예제, 테스트, 출력에 포함하지 않는다.
+- [.terraform-version](../../../.terraform-version), GitHub Actions에서 읽은 버전과 루트의 `required_version`을 일치시킨다. CLI 버전을 변경할 때도 기존 provider lock 파일을 보존한다. 실제 계정 정보나 비밀값은 예제, 테스트, 출력에 포함하지 않는다.
 
 ### 클린 코드와 클린 아키텍처
 
@@ -57,6 +58,9 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 - HCL 정렬은 `terraform fmt`에 맡긴다. Python은 최상위 함수 사이를 두 줄 비운다. 명령을 연결하는 셸 스크립트보다 표준 라이브러리와 작은 Python 함수를 우선한다. 이미 있는 도구로 충분한 작업에는 새 스크립트를 만들지 않는다.
 
 ### 주석과 설명
+
+- 커밋과 PR에서 Terraform 선언과 지역 변수 이름의 snake_case, 변수 타입, 변수와 출력의 한국어 설명을 검사한다. 변수는 `variables.tf`, 출력은 `outputs.tf`에 둔다.
+- .tf와 .tfvars는 한 줄 128자 이내로 작성한다. 문서 링크는 예외다. 탭, 장식용 구분선과 연속된 빈 줄은 금지한다. 최상위 선언 사이를 한 줄 띄우고 tfvars 첫 줄에 용도를 한국어로 적는다.
 
 - 리소스와 일반 data 블록 바로 위에 대상과 공식 문서 링크를 쓴다. 참조 저장소의 제목과 Docs 형식을 적용하되 장식용 구분선은 생략한다.
 
@@ -72,17 +76,17 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 ### State 경계와 순환 방지
 
 - 생산자가 출력하고 소비자가 읽는다. 같은 환경에서만 참조한다. dev, stg, prod 사이의 모든 방향을 금지한다. `global`도 소속 환경의 스택이다.
-- 신규 state는 `<환경>/<리전>/<프로젝트>/<스택>/terraform.tfstate`를 key로 쓴다. 환경별 backend를 명시하고 경로와 일치시킨다. 새 원격 참조는 대상의 명시적인 bucket과 key를 사용한다.
+- 신규 state는 `<환경>/<리전>/<프로젝트>/<스택>/terraform.tfstate`를 key로 쓴다. environments/<프로젝트>/<환경>/<리전>/<스택> 경로에서 각 값을 가져온다. 새 원격 참조는 대상의 명시적인 bucket과 key를 사용한다.
 - 자기 참조, 직접 순환, 여러 스택을 거치는 순환을 금지한다. 양쪽에서 값이 필요하면 공통 소유자를 정하거나 연결 리소스를 별도로 분리한다. `depends_on`으로 순환을 감추지 않는다.
 - 하네스에서 원격 state 그래프를 확인하고, 각 루트는 `terraform validate`로 모듈과 리소스 수준의 의존성도 확인한다. 실제 plan에서 변수로 계산된 주소가 예상한 환경과 같은지 재확인한다.
 
 ## 4. 검증과 리뷰
 
-1. 변경 루트와 모듈별로 `terraform fmt -check -diff`를 실행한다. 필요한 경우 격리된 작업 사본에서 `terraform init -backend=false` 후 `terraform validate`를 실행한다. 기존 lock 파일이 있으면 초기화 시 `-lockfile=readonly`를 사용한다.
+1. 변경 루트와 모듈별로 `terraform fmt -check -diff`를 실행한다. 커밋에서는 변경된 스택, 모듈과 직간접 호출자를 검사하고 PR에서는 전체를 검사한다. `terraform init -backend=false` 후 `terraform validate`를 실행한다. 기존 lock 파일이 있으면 초기화 시 `-lockfile=readonly`를 사용한다.
 2. 테스트가 있다면 실제 리소스를 만들지 않는지 먼저 읽는다. 모의 provider와 `command = plan`을 사용하는 테스트를 선택해 `terraform test -filter=tests/<파일>.tftest.hcl`로 실행한다. 실제 계정과 연결되는 테스트를 자동 실행하지 않는다.
 3. 네트워크 변경은 정상 대역, 부분 중첩, VPC 밖 서브넷, 경계가 맞닿은 두 대역을 구분해 검증한다. 서비스 변경은 두 번째 서비스 추가, 기존 키 유지, 다른 서비스 권한 차단을 검증한다. 자동화가 없으면 검사 범위와 빠진 사례를 기록한다.
-4. 새 루트나 모듈은 Atlantis의 프로젝트 경로와 모듈 상대 경로를 대조한다. 공통 파일은 심볼릭 링크의 원본 경로를 감시한다. [서버 설정](../../../atlantis/repos.yaml)과 [운영 절차](../../../docs/ATLANTIS.md)를 대조한다. 개인 stg의 소유자 전용 권한을 다른 환경에 상속하지 않는다.
-5. plan을 검토할 때 예상한 자원과 실제 주소를 비교한다. VPC, 서브넷, 클러스터, 노드 그룹, EC2, ALB 교체와 S3 데이터 삭제, 권한 확대, 예상 비용 변화를 따로 보고한다. plan을 보지 못했다면 변경 수를 추정하지 않는다. 적용과 병합 전에 최신 PR의 plan을 검토한다. 기반 브랜치나 선행 스택의 출력이 바뀌면 영향받는 스택을 다시 plan한다. 실제 적용은 PR과 Atlantis 절차를 따른다.
+4. 새 루트는 environments 하위 main.tf로 검색되는지 확인하고 모듈 상대 경로와 잠금 파일을 검토한다. PR 검증에는 AWS 자격 증명을 제공하지 않는다.
+5. plan을 검토할 때 예상한 자원과 실제 주소를 비교한다. VPC, 서브넷, 클러스터, 노드 그룹, EC2, ALB 교체와 S3 데이터 삭제, 권한 확대, 예상 비용 변화를 따로 보고한다. plan을 보지 못했다면 변경 수를 추정하지 않는다. 적용과 병합 전에 최신 PR의 plan을 검토한다. 기반 브랜치나 선행 스택의 출력이 바뀌면 영향받는 스택을 다시 plan한다. 현재 PR 검증에는 실제 plan과 apply가 포함되지 않는다.
 
 ## 5. 커밋 준비
 
