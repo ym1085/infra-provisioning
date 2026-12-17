@@ -37,7 +37,8 @@ resource "aws_vpc_security_group_egress_rule" "ec2_sg_egress_rules" {
   referenced_security_group_id = try(each.value.referenced_security_group_id, null)
 }
 
-# EC2 instance
+# EC2 인스턴스
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance
 resource "aws_instance" "ec2" {
   for_each = {
     for key, value in var.ec2_instance : key => value if value.create_yn
@@ -64,11 +65,9 @@ resource "aws_instance" "ec2" {
   key_name = each.value.key_pair_name != null ? data.aws_key_pair.key_pair[each.value.key_pair_name].key_name : null # SSH key pair 지정
 
   vpc_security_group_ids = [
-    aws_security_group.ec2_security_group[each.value.security_group_key].id
+    local.security_group_ids_by_name[each.value.security_group_name]
   ]
-  #iam_instance_profile = xxxx # EC2에 IAM 권한이 필요한 경우 활성화
 
-  # lookup(map, key, default)
   user_data = (
     lookup(each.value, "script_file_name", null) != null &&
     lookup(each.value, "script_file_name", "") != ""

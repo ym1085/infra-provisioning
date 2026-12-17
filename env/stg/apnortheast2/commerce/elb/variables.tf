@@ -26,11 +26,6 @@ variable "env" {
   type        = string
 }
 
-variable "terraform_state_bucket_name" {
-  description = "Terraform remote state가 저장된 S3 버킷 이름 (예: domain-terraform-tfstate-stg)"
-  type        = string
-}
-
 ########################################
 # 로드밸런서 설정
 ########################################

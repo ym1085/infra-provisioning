@@ -1,0 +1,77 @@
+# PR 작업 디렉터리와 분리된 서버 설정으로 설치한다.
+repos:
+  - id: github.com/ym1085/infra-provisioning
+    workflow: commerce-stg-owner
+    allowed_overrides: [workflow]
+    allowed_workflows: [commerce-stg-owner, farm-market-dev-owner]
+    allow_custom_workflows: false
+    autodiscover:
+      mode: disabled
+    delete_source_branch_on_merge: true
+    apply_requirements: [mergeable, undiverged]
+    import_requirements: [approved, mergeable, undiverged]
+
+workflows:
+  commerce-stg-owner:
+    plan:
+      steps:
+        - run: &check_pr |
+            set -eu
+            test "$BASE_BRANCH_NAME" = dev
+            test "$HEAD_REPO_OWNER/$HEAD_REPO_NAME" = ym1085/infra-provisioning
+            test "$PULL_AUTHOR" = ym1085
+            test "$WORKSPACE" = default
+            test -z "${COMMENT_ARGS:-}"
+            test "$(git rev-parse --show-prefix)" = "$REPO_REL_DIR/"
+        - run: &check_commerce |
+            set -eu
+            prefix=env/stg/apnortheast2/commerce/
+            stack=${REPO_REL_DIR#"$prefix"}
+            test "$prefix$stack" = "$REPO_REL_DIR"
+            case "$stack" in
+              global|network|ecr|storage|elb|cicd|compute/ec2|compute/ecs) ;;
+              *) exit 1 ;;
+            esac
+        - run: &check_plan_user |
+            set -eu
+            test -n "$USER_NAME"
+            test "$USER_NAME" = ym1085 || test "$USER_NAME" = "${AUTOPLAN_USER:-}"
+        - &init
+          init:
+            extra_args: ["-lockfile=readonly"]
+        - run: &validate |
+            set -eu
+            tf="terraform${ATLANTIS_TERRAFORM_VERSION}"
+            "$tf" fmt -check -diff
+            "$tf" fmt -check -diff -recursive "$(git rev-parse --show-toplevel)/modules/aws"
+            "$tf" validate -no-color
+        - &plan
+          plan:
+            extra_args: ["-lock=true"]
+    apply:
+      steps:
+        - run: *check_pr
+        - run: *check_commerce
+        - run: &check_owner 'test "$USER_NAME" = ym1085'
+        - apply
+
+  farm-market-dev-owner:
+    plan:
+      steps:
+        - run: *check_pr
+        - run: &check_farm_market |
+            set -eu
+            case "$REPO_REL_DIR" in
+              env/dev/apnortheast2/farm-market/network|env/dev/apnortheast2/farm-market/compute/eks) ;;
+              *) exit 1 ;;
+            esac
+        - run: *check_plan_user
+        - *init
+        - run: *validate
+        - *plan
+    apply:
+      steps:
+        - run: *check_pr
+        - run: *check_farm_market
+        - run: *check_owner
+        - apply

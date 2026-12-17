@@ -1,141 +1,146 @@
 version: 3
 
+# 실행 권한과 단계는 서버에 설치한 atlantis/repos.yaml에서 관리한다.
 projects:
-  - name: commerce-stg-global
+  - &commerce_stg
     branch: /^dev$/
+    terraform_version: "1.17.3"
+    workflow: commerce-stg-owner
+    name: commerce-stg-global
     dir: env/stg/apnortheast2/commerce/global
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../../../../../.terraform-version"
         - "../../../../../modules/aws/iam/**/*.tf"
         - "../../../../../modules/aws/acm/**/*.tf"
         - "../../../../../modules/aws/route53/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-network
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-network
     dir: env/stg/apnortheast2/commerce/network
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../../../../../.terraform-version"
         - "../../../../../modules/aws/network/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-ecr
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-ecr
     dir: env/stg/apnortheast2/commerce/ecr
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../../../../../.terraform-version"
         - "../../../../../modules/aws/ecr/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-elb
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-elb
     dir: env/stg/apnortheast2/commerce/elb
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../_common/state_inputs.tf"
+        - "../../../../../.terraform-version"
         - "../../../../../modules/aws/elb/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-compute-ec2
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-compute-ec2
     dir: env/stg/apnortheast2/commerce/compute/ec2
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../../_common/provider.tf"
+        - "../../_common/state_inputs.tf"
+        - "../../../../../../.terraform-version"
         - "../../../../../../modules/aws/compute/ec2/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-compute-ecs
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-compute-ecs
     dir: env/stg/apnortheast2/commerce/compute/ecs
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../../_common/provider.tf"
+        - "../../_common/state_inputs.tf"
+        - "../../../../../../.terraform-version"
         - "../../../../../../modules/aws/compute/ecs/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-cicd
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-cicd
     dir: env/stg/apnortheast2/commerce/cicd
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../_common/state_inputs.tf"
+        - "../../../../../.terraform-version"
         - "../../../../../modules/aws/cicd/codedeploy/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-  - name: commerce-stg-storage
-    branch: /^dev$/
+  - <<: *commerce_stg
+    name: commerce-stg-storage
     dir: env/stg/apnortheast2/commerce/storage
-    terraform_version: "1.11.4"
-    delete_source_branch_on_merge: true
     autoplan:
       enabled: true
       when_modified:
         - "*.tf"
         - "*.tfvars"
         - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../../../../../.terraform-version"
         - "../../../../../modules/aws/s3/**/*.tf"
-    workflow: commerce-workflow-stg
-    plan_requirements: [mergeable]
-    apply_requirements: [approved]
 
-workflows:
-  commerce-workflow-stg:
-    plan:
-      steps:
-        - run: terraform fmt -check -diff
-        - init
-        - plan:
-            extra_args: ["-lock=true"]
+  - &farm_market_dev
+    name: farm-market-dev-network
+    dir: env/dev/apnortheast2/farm-market/network
+    branch: /^dev$/
+    terraform_version: "1.17.3"
+    workflow: farm-market-dev-owner
+    autoplan:
+      enabled: true
+      when_modified:
+        - "*.tf"
+        - ".terraform.lock.hcl"
+        - "../_common/provider.tf"
+        - "../_common/cidrs.json"
+        - "../../../../../.terraform-version"
+        - "../../../../../modules/aws/network/**/*.tf"
+
+  - <<: *farm_market_dev
+    name: farm-market-dev-compute-eks
+    dir: env/dev/apnortheast2/farm-market/compute/eks
+    depends_on: [farm-market-dev-network]
+    autoplan:
+      enabled: true
+      when_modified:
+        - "*.tf"
+        - ".terraform.lock.hcl"
+        - "../../_common/provider.tf"
+        - "../../_common/cidrs.json"
+        - "../../../../../../.terraform-version"
+        - "../../../../../../modules/aws/compute/eks/**/*.tf"

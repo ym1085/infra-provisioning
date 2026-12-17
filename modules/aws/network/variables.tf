@@ -1,62 +1,91 @@
-########################################
-# 프로젝트 기본 설정
-########################################
-# 프로젝트 이름
+# 프로젝트
 variable "project_name" {
-  description = "프로젝트 이름 설정"
+  description = "자원 이름에 사용할 프로젝트명"
   type        = string
 }
 
-# AWS 개발 환경
 variable "env" {
-  description = "AWS 개발 환경 설정"
+  description = "자원 이름에 사용할 환경명"
   type        = string
 }
 
-########################################
-# 네트워크 설정
-########################################
-# VPC CIDR
+# VPC와 DNS
 variable "vpc_cidr" {
-  description = "VPC CIDR 설정"
+  description = "VPC의 IPv4 CIDR"
   type        = string
 }
 
-# DNS Hostname 사용 옵션, 기본 false(VPC 내 리소스가 AWS DNS 주소 사용 가능)
 variable "enable_dns_support" {
-  description = "AWS DNS 사용 가능 여부 지정"
+  description = "VPC의 Amazon DNS 조회 활성화 여부"
   type        = bool
 }
 
-# DNS hostname을 만들건지 안 만들건지 지정하는 옵션
-# 결국 enable_dns_support, enable_dns_hostnames 옵션 2개다 켜야 DNS 통신 가능할 듯
 variable "enable_dns_hostnames" {
-  description = "DNS hostname 사용 가능 여부 지정"
+  description = "VPC의 DNS 호스트 이름 활성화 여부"
   type        = bool
 }
 
-# 퍼블릭 서브넷
-variable "public_subnets_cidr" {
-  description = "퍼블릭 서브넷 설정"
-  type        = list(string)
-}
-
-# 프라이빗 서브넷
-variable "private_subnets_cidr" {
-  description = "프라이빗 서브넷 설정"
-  type        = list(string)
-}
-
-# AWS 가용영역
+# 가용 영역과 서브넷
 variable "availability_zones" {
-  description = "가용 영역 설정"
+  description = "서브넷 생성 순서를 고정하는 가용 영역 목록"
   type        = list(string)
+  nullable    = false
+
+  validation {
+    condition = (
+      length(var.availability_zones) > 0 &&
+      length(distinct(var.availability_zones)) == length(var.availability_zones) &&
+      alltrue([for zone in var.availability_zones : try(trimspace(zone) != "", false)])
+    )
+    error_message = "가용 영역을 빈 값과 중복 없이 하나 이상 지정하세요."
+  }
 }
 
-########################################
-# 공통 태그 설정
-########################################
+variable "public_subnets_cidr" {
+  description = "가용 영역 순서에 맞춘 퍼블릭 서브넷 IPv4 CIDR 목록"
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = length(var.public_subnets_cidr) == length(var.availability_zones)
+    error_message = "가용 영역마다 퍼블릭 서브넷 CIDR을 하나씩 지정하세요."
+  }
+}
+
+variable "private_subnets_cidr" {
+  description = "가용 영역 순서에 맞춘 프라이빗 서브넷 IPv4 CIDR 목록"
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = length(var.private_subnets_cidr) == length(var.availability_zones)
+    error_message = "가용 영역마다 프라이빗 서브넷 CIDR을 하나씩 지정하세요."
+  }
+}
+
+variable "enable_single_nat_gateway" {
+  description = "첫 퍼블릭 서브넷에 NAT 게이트웨이를 만들고 모든 프라이빗 서브넷에서 공유할지 여부"
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+# 태그
 variable "tags" {
-  description = "공통 태그 설정"
+  description = "공통 태그"
   type        = map(string)
+}
+
+variable "public_subnet_tags" {
+  description = "퍼블릭 서브넷 전용 태그"
+  type        = map(string)
+  default     = {}
+  nullable    = false
+}
+
+variable "private_subnet_tags" {
+  description = "프라이빗 서브넷 전용 태그"
+  type        = map(string)
+  default     = {}
+  nullable    = false
 }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Infra Provisioning Harness"
+  short_description: "Terraform 변경 전후에 프로젝트 공통 규칙과 네트워크 설계 검증"
+  default_prompt: "Use $harness to check infra-provisioning rules, identify unverified assumptions and report review findings."

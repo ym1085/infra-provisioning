@@ -1,4 +1,10 @@
 locals {
+  # 인스턴스 입력은 보안 그룹 이름을 사용한다. 규칙은 기존 맵 키로 연결한다.
+  security_group_ids_by_name = {
+    for key, group in var.ec2_security_group :
+    group.security_group_name => aws_security_group.ec2_security_group[key].id
+  }
+
 
   # EC2 ingress rules (CIDR 기반)
   ec2_sg_cidr_ingress = {
