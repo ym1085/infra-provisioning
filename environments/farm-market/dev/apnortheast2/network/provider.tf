@@ -10,8 +10,8 @@ terraform {
 }
 
 provider "aws" {
-  region              = "ap-northeast-2"
-  profile             = "farm-market-dev"
+  region              = var.aws_region
+  profile             = "${var.project_name}-${var.env}"
   allowed_account_ids = [var.dev_aws_account_id]
 }
 

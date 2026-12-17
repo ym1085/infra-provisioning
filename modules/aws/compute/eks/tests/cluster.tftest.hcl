@@ -20,6 +20,17 @@ mock_provider "aws" {
 }
 
 variables {
+  node_groups = {
+    workers = {
+      instance_types = ["t3.medium"]
+      capacity_type  = "ON_DEMAND"
+      ami_type       = "AL2023_x86_64_STANDARD"
+      min_size       = 1
+      desired_size   = 1
+      max_size       = 2
+    }
+  }
+
   name               = "test-dev"
   kubernetes_version = "1.36"
   vpc_id             = "vpc-00000000000000001"
@@ -36,7 +47,7 @@ run "private_cluster" {
       aws_eks_cluster.this.vpc_config[0].endpoint_private_access &&
       !aws_eks_cluster.this.vpc_config[0].endpoint_public_access &&
       aws_eks_cluster.this.vpc_config[0].subnet_ids == var.private_subnet_ids &&
-      aws_eks_node_group.workers.subnet_ids == var.private_subnet_ids &&
+      aws_eks_node_group.workers["workers"].subnet_ids == var.private_subnet_ids &&
       aws_eks_cluster.this.kubernetes_network_config[0].service_ipv4_cidr == var.service_ipv4_cidr
     )
     error_message = "클러스터와 노드에는 지정한 프라이빗 서브넷을 사용하고 API 공개 접근은 꺼야 합니다."
@@ -126,4 +137,69 @@ run "reject_service_range_extending_beyond_private_space" {
   }
 
   expect_failures = [var.service_ipv4_cidr]
+}
+
+run "additional_node_group" {
+  command = plan
+
+  variables {
+    node_groups = merge(var.node_groups, {
+      batch = merge(var.node_groups.workers, {
+        capacity_type  = "SPOT"
+        instance_types = ["m5.large", "m5a.large"]
+        min_size       = 0
+        desired_size   = 0
+        taints = {
+          workload = { value = "batch", effect = "NO_SCHEDULE" }
+          reserved = { effect = "NO_EXECUTE" }
+        }
+      })
+    })
+  }
+
+  assert {
+    condition = (
+      length(aws_eks_node_group.workers) == 2 &&
+      aws_eks_node_group.workers["batch"].capacity_type == "SPOT" &&
+      aws_eks_node_group.workers["batch"].scaling_config[0].desired_size == 0 &&
+      length(aws_eks_node_group.workers["workers"].taint) == 0 &&
+      length(aws_eks_node_group.workers["batch"].taint) == 2 &&
+      output.node_group_names["workers"] == "test-dev-workers" &&
+      output.node_group_names["batch"] == "test-dev-batch"
+    )
+    error_message = "추가한 그룹의 용량과 taint는 기존 노드 그룹과 분리해야 합니다."
+  }
+}
+
+run "reject_bad_scaling" {
+  command = plan
+
+  variables {
+    node_groups = { workers = merge(var.node_groups.workers, { desired_size = 3 }) }
+  }
+
+  expect_failures = [var.node_groups]
+}
+
+run "reject_zero_workers_across_all_groups" {
+  command = plan
+
+  variables {
+    node_groups = {
+      workers = merge(var.node_groups.workers, { min_size = 0, desired_size = 0 })
+      batch   = merge(var.node_groups.workers, { min_size = 0, desired_size = 0 })
+    }
+  }
+
+  expect_failures = [var.node_groups]
+}
+
+run "reject_empty_node_groups" {
+  command = plan
+
+  variables {
+    node_groups = {}
+  }
+
+  expect_failures = [var.node_groups]
 }

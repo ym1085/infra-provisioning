@@ -2,74 +2,27 @@ locals {
   project_name = var.project_name
   env          = var.env
 
-  # ALB ingress rules (CIDR 기반)
-  alb_sg_cidr_ingress = {
-    for item in flatten([
-      for key, rule in var.alb_sg_rules : [
-        for cidr in rule.cidr_ipv4 : {
-          key                = "${key}__${replace(cidr, "/", "_")}"
-          security_group_key = rule.security_group_key
-          description        = rule.description
-          from_port          = rule.from_port
-          to_port            = rule.to_port
-          ip_protocol        = rule.ip_protocol
-          cidr_ipv4          = cidr
-        }
-      ] if rule.type == "ingress" && rule.cidr_ipv4 != null
-    ]) : item.key => item
-  }
+  # 기존 CIDR과 고정 ID의 주소는 유지하고, 새 참조에는 생성 전에도 알 수 있는 논리 키를 쓴다.
+  security_group_rules = flatten([
+    for key, rule in var.alb_sg_rules : concat(
+      [for cidr in rule.cidr_ipv4 : merge(rule, {
+        key                          = "${key}__${replace(cidr, "/", "_")}"
+        cidr_ipv4                    = cidr
+        referenced_security_group_id = null
+      })],
+      [for id in coalesce(rule.referenced_security_group_id, []) : merge(rule, {
+        key                          = "${key}__${id}"
+        cidr_ipv4                    = null
+        referenced_security_group_id = id
+      })],
+      [for peer, id in rule.referenced_security_group_ids : merge(rule, {
+        key                          = "${key}/sg/${peer}"
+        cidr_ipv4                    = null
+        referenced_security_group_id = id
+      })]
+    )
+  ])
 
-  # ALB egress rules (CIDR 기반)
-  alb_sg_cidr_egress = {
-    for item in flatten([
-      for key, rule in var.alb_sg_rules : [
-        for cidr in rule.cidr_ipv4 : {
-          key                = "${key}__${replace(cidr, "/", "_")}"
-          security_group_key = rule.security_group_key
-          description        = rule.description
-          from_port          = rule.from_port
-          to_port            = rule.to_port
-          ip_protocol        = rule.ip_protocol
-          cidr_ipv4          = cidr
-        }
-      ] if rule.type == "egress" && rule.cidr_ipv4 != null
-    ]) : item.key => item
-  }
-
-  # ALB ingress rules (Security Group Reference ID 기반)
-  alb_sg_ingress = {
-    for item in flatten([
-      for key, rule in var.alb_sg_rules : [
-        for sg in rule.referenced_security_group_id : {
-          key                          = "${key}__${sg}"
-          security_group_key           = rule.security_group_key
-          description                  = rule.description
-          from_port                    = rule.from_port
-          to_port                      = rule.to_port
-          ip_protocol                  = rule.ip_protocol
-          referenced_security_group_id = sg
-        }
-      ] if rule.type == "ingress" && rule.referenced_security_group_id != null
-    ]) : item.key => item
-  }
-
-  # ALB egress rules (Security Group Reference ID 기반)
-  alb_sg_egress = {
-    for item in flatten([
-      for key, rule in var.alb_sg_rules : [
-        for sg in rule.referenced_security_group_id : {
-          key                          = "${key}__${sg}"
-          security_group_key           = rule.security_group_key
-          description                  = rule.description
-          from_port                    = rule.from_port
-          to_port                      = rule.to_port
-          ip_protocol                  = rule.ip_protocol
-          referenced_security_group_id = sg
-        }
-      ] if rule.type == "egress" && rule.referenced_security_group_id != null
-    ]) : item.key => item
-  }
-
-  alb_sg_ingress_all = merge(local.alb_sg_cidr_ingress, local.alb_sg_ingress)
-  alb_sg_egress_all  = merge(local.alb_sg_cidr_egress, local.alb_sg_egress)
+  alb_sg_ingress_all = { for rule in local.security_group_rules : rule.key => rule if rule.type == "ingress" }
+  alb_sg_egress_all  = { for rule in local.security_group_rules : rule.key => rule if rule.type == "egress" }
 }

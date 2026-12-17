@@ -29,7 +29,7 @@
 | <a name="input_project_name"></a> [project\_name](#input\_project\_name) | 프로젝트 이름 설정 | `string` | n/a | yes |
 | <a name="input_s3_bucket"></a> [s3\_bucket](#input\_s3\_bucket) | 생성하고자 하는 S3 버킷 정보 기재 | <pre>map(object({<br/>    bucket_name = string<br/>    bucket_versioning = object({<br/>      versioning_configuration = object({<br/>        status = string<br/>      })<br/>    })<br/>    server_side_encryption = object({<br/>      rule = object({<br/>        apply_server_side_encryption_by_default = object({<br/>          sse_algorithm = string<br/>        })<br/>      })<br/>    })<br/>    public_access_block = object({<br/>      block_public_acls       = bool<br/>      block_public_policy     = bool<br/>      ignore_public_acls      = bool<br/>      restrict_public_buckets = bool<br/>    })<br/>    env = string<br/>  }))</pre> | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | 공통 태그 설정 | `map(string)` | n/a | yes |
-| <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | AWS 리전 설정 | `string` | `"ap-northeast-2"` | no |
+| <a name="input_aws_region"></a> [aws\_region](#input\_aws\_region) | 기존 호출과의 호환용 입력. 배포 리전은 AWS provider에서 지정한다. | `string` | `null` | no |
 
 ## Outputs
 

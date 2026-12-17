@@ -1,14 +1,22 @@
-# 개발 VPC 대역
-vpc_cidr = "10.72.0.0/16"
+# VPC별 주소 대역과 가용 영역
+networks = {
+  main = {
+    # 기존 리소스 이름과 단일 VPC 출력을 유지한다.
+    primary          = true
+    vpc_cidr         = "10.72.0.0/16"
+    nat_gateway_zone = "a"
 
-# 기존 서브넷 인덱스를 유지하려면 새 영역을 끝에 추가한다.
-zones = ["a", "c"]
-subnets = {
-  public-a  = "10.72.0.0/24"
-  public-c  = "10.72.1.0/24"
-  private-a = "10.72.16.0/20"
-  private-c = "10.72.32.0/20"
+    subnets = {
+      a = {
+        public_cidr  = "10.72.0.0/24"
+        private_cidr = "10.72.16.0/20"
+        name_suffix  = "01"
+      }
+      c = {
+        public_cidr  = "10.72.1.0/24"
+        private_cidr = "10.72.32.0/20"
+        name_suffix  = "02"
+      }
+    }
+  }
 }
-
-# 개발 노드가 이미지 다운로드와 AWS API 접근에 NAT 하나를 공유한다.
-enable_single_nat_gateway = true

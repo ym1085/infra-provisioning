@@ -4,6 +4,7 @@ ALB, 보안 그룹, 리스너와 대상 그룹을 만들고 요청 경로에 따
 
 - 같은 VPC의 `vpc_id`와 `public_subnet_ids`를 전달한다. 리스너의 `load_balancer_arn`에는 `alb` 맵의 키를, 전달 규칙의 `target_group_name`에는 `target_group` 맵의 키를 넣는다.
 - 경로와 우선순위를 변경할 때는 같은 리스너의 기존 규칙과 비교한다. 대상 그룹을 교체할 때는 ECS의 대상 등록과 CodeDeploy의 트래픽 전환 설정을 함께 확인한다.
+- 새 규칙은 `referenced_security_group_ids = { api = module.api.security_group_id }`처럼 논리 키로 연결한다. 기존 고정 ID 목록인 `referenced_security_group_id`와 함께 쓰지 않는다. 목록에서 맵으로 바꾸면 규칙 주소가 달라지므로 이전 계획을 먼저 확인한다.
 
 <!-- BEGIN_TF_DOCS -->
 ## Providers
@@ -39,7 +40,7 @@ ALB, 보안 그룹, 리스너와 대상 그룹을 만들고 요청 경로에 따
 | <a name="input_tags"></a> [tags](#input\_tags) | 공통 태그 설정 | `map(string)` | n/a | yes |
 | <a name="input_target_group"></a> [target\_group](#input\_target\_group) | ALB 대상 그룹 설정 | <pre>map(object({<br/>    name        = string<br/>    port        = number<br/>    elb_type    = string<br/>    protocol    = string<br/>    target_type = string<br/>    env         = string<br/>    health_check = object({<br/>      path                = string<br/>      enabled             = bool<br/>      healthy_threshold   = number<br/>      interval            = number<br/>      port                = number<br/>      protocol            = string<br/>      timeout             = number<br/>      unhealthy_threshold = number<br/>      internal            = bool<br/>    })<br/>  }))</pre> | n/a | yes |
 | <a name="input_vpc_id"></a> [vpc\_id](#input\_vpc\_id) | VPC ID(이미 생성되어 있는 VPC ID를 data 통해 받아오거나, 아니면 생성된 VPC ID를 넣는다) | `string` | n/a | yes |
-| <a name="input_alb_sg_rules"></a> [alb\_sg\_rules](#input\_alb\_sg\_rules) | ALB 보안그룹 규칙 | <pre>map(object({<br/>    type                         = string<br/>    description                  = string<br/>    security_group_key           = string<br/>    from_port                    = number<br/>    to_port                      = number<br/>    ip_protocol                  = string<br/>    cidr_ipv4                    = optional(list(string))<br/>    referenced_security_group_id = optional(list(string))<br/>  }))</pre> | `{}` | no |
+| <a name="input_alb_sg_rules"></a> [alb\_sg\_rules](#input\_alb\_sg\_rules) | ALB 보안그룹 규칙 | <pre>map(object({<br/>    type                          = string<br/>    description                   = string<br/>    security_group_key            = string<br/>    from_port                     = number<br/>    to_port                       = number<br/>    ip_protocol                   = string<br/>    cidr_ipv4                     = optional(list(string), [])<br/>    referenced_security_group_id  = optional(list(string))<br/>    referenced_security_group_ids = optional(map(string), {})<br/>  }))</pre> | `{}` | no |
 
 ## Outputs
 

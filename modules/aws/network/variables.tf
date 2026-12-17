@@ -26,48 +26,47 @@ variable "enable_dns_hostnames" {
 }
 
 # 가용 영역과 서브넷
-variable "availability_zones" {
-  description = "서브넷 생성 순서를 고정하는 가용 영역 목록"
-  type        = list(string)
-  nullable    = false
+variable "subnets" {
+  description = "가용 영역 키별 영역명, 퍼블릭 및 프라이빗 CIDR, 기존 이름을 유지할 태그 접미사"
+  type = map(object({
+    availability_zone = string
+    public_cidr       = string
+    private_cidr      = string
+    name_suffix       = string
+  }))
+  nullable = false
 
   validation {
-    condition = (
-      length(var.availability_zones) > 0 &&
-      length(distinct(var.availability_zones)) == length(var.availability_zones) &&
-      alltrue([for zone in var.availability_zones : try(trimspace(zone) != "", false)])
+    condition = try(
+      length(var.subnets) > 0 &&
+      length(distinct([for pair in var.subnets : pair.availability_zone])) == length(var.subnets) &&
+      length(distinct([for pair in var.subnets : pair.name_suffix])) == length(var.subnets) &&
+      alltrue([
+        for key, pair in var.subnets :
+        trimspace(key) != "" && trimspace(pair.availability_zone) != "" && trimspace(pair.name_suffix) != ""
+      ]),
+      false
     )
-    error_message = "가용 영역을 빈 값과 중복 없이 하나 이상 지정하세요."
+    error_message = "서브넷 쌍을 하나 이상 지정하고 가용 영역과 이름 접미사는 중복 없이 입력하세요."
   }
-}
-
-variable "public_subnets_cidr" {
-  description = "가용 영역 순서에 맞춘 퍼블릭 서브넷 IPv4 CIDR 목록"
-  type        = list(string)
-  nullable    = false
 
   validation {
-    condition     = length(var.public_subnets_cidr) == length(var.availability_zones)
-    error_message = "가용 영역마다 퍼블릭 서브넷 CIDR을 하나씩 지정하세요."
+    condition = alltrue([
+      for pair in var.subnets : can(cidrnetmask(pair.public_cidr)) && can(cidrnetmask(pair.private_cidr))
+    ])
+    error_message = "영역별 퍼블릭 및 프라이빗 서브넷에 유효한 IPv4 CIDR을 지정하세요."
   }
 }
 
-variable "private_subnets_cidr" {
-  description = "가용 영역 순서에 맞춘 프라이빗 서브넷 IPv4 CIDR 목록"
-  type        = list(string)
-  nullable    = false
+variable "nat_gateway_zone" {
+  description = "공유 NAT 게이트웨이를 배치할 서브넷 맵 키. 생략하면 NAT와 프라이빗 기본 경로를 만들지 않는다."
+  type        = string
+  default     = null
 
   validation {
-    condition     = length(var.private_subnets_cidr) == length(var.availability_zones)
-    error_message = "가용 영역마다 프라이빗 서브넷 CIDR을 하나씩 지정하세요."
+    condition     = var.nat_gateway_zone == null || contains(keys(var.subnets), var.nat_gateway_zone)
+    error_message = "NAT 게이트웨이의 영역은 subnets에 정의한 키여야 합니다."
   }
-}
-
-variable "enable_single_nat_gateway" {
-  description = "첫 퍼블릭 서브넷에 NAT 게이트웨이를 만들고 모든 프라이빗 서브넷에서 공유할지 여부"
-  type        = bool
-  default     = false
-  nullable    = false
 }
 
 # 태그

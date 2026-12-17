@@ -4,8 +4,8 @@ variable "project_name" {
   nullable    = false
 
   validation {
-    condition     = var.project_name == "farm-market"
-    error_message = "개발 스택의 프로젝트는 farm-market이어야 합니다."
+    condition     = var.project_name == basename(abspath("${path.root}/../../.."))
+    error_message = "프로젝트 이름이 스택 경로와 일치해야 합니다."
   }
 }
 
@@ -15,8 +15,8 @@ variable "env" {
   nullable    = false
 
   validation {
-    condition     = var.env == "dev"
-    error_message = "개발 스택의 환경은 dev여야 합니다."
+    condition     = var.env == basename(abspath("${path.root}/../.."))
+    error_message = "배포 환경이 스택 경로와 일치해야 합니다."
   }
 }
 
@@ -31,32 +31,46 @@ variable "dev_aws_account_id" {
   }
 }
 
-# VPC와 가용 영역별 서브넷
-variable "vpc_cidr" {
-  description = "개발 VPC IPv4 대역"
+variable "aws_region" {
+  description = "네트워크를 배치할 AWS 리전"
   type        = string
-  nullable    = false
-}
-
-variable "zones" {
-  description = "서브넷 생성 순서에 맞춘 서울 리전 가용 영역 접미사"
-  type        = list(string)
   nullable    = false
 
   validation {
-    condition     = length(distinct(var.zones)) == length(var.zones) && length(var.zones) >= 2
-    error_message = "EKS용 가용 영역은 중복 없이 두 개 이상 지정하세요."
+    condition     = replace(var.aws_region, "-", "") == basename(abspath("${path.root}/.."))
+    error_message = "AWS 리전이 스택 경로와 일치해야 합니다."
   }
 }
 
-variable "subnets" {
-  description = "public-가용영역 또는 private-가용영역 키에 대응하는 서브넷 IPv4 대역"
-  type        = map(string)
-  nullable    = false
-}
+# VPC와 가용 영역별 서브넷
+variable "networks" {
+  description = "VPC 키별 대역과 서브넷 쌍. primary는 기존 이름과 단건 출력을 유지할 네트워크에만 지정한다."
+  type = map(object({
+    primary          = optional(bool, false)
+    vpc_cidr         = string
+    nat_gateway_zone = optional(string)
+    subnets = map(object({
+      public_cidr  = string
+      private_cidr = string
+      name_suffix  = string
+    }))
+  }))
+  nullable = false
 
-variable "enable_single_nat_gateway" {
-  description = "프라이빗 서브넷에서 NAT 게이트웨이 하나를 공유할지 여부"
-  type        = bool
-  nullable    = false
+  validation {
+    condition = (
+      length(var.networks) > 0 &&
+      length([for network in var.networks : network if network.primary]) <= 1
+    )
+    error_message = "네트워크를 하나 이상 지정하고 primary는 한 곳에만 설정하세요."
+  }
+
+  validation {
+    condition = alltrue([
+      for key, network in var.networks :
+      trimspace(key) != "" && can(cidrnetmask(network.vpc_cidr)) &&
+      alltrue([for zone in keys(network.subnets) : can(regex("^[a-z]$", zone))])
+    ])
+    error_message = "네트워크 이름, VPC IPv4 대역과 가용 영역 접미사(소문자 한 글자)를 확인하세요."
+  }
 }
