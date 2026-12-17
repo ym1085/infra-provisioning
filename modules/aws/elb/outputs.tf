@@ -1,14 +1,14 @@
 output "alb_arns" {
-  description = "생성된 N개의 ALB의 ARN 반환"
+  description = "로드 밸런서 키별 ARN"
   value = {
-    for key, value in aws_lb.this : key => value.arn
+    for key, load_balancer in aws_lb.this : key => load_balancer.arn
   }
 }
 
 output "alb_dns_names" {
-  description = "생성된 N개의 ALB의 DNS 반환"
+  description = "로드 밸런서 키별 DNS 이름"
   value = {
-    for key, value in aws_lb.this : key => value.dns_name
+    for key, load_balancer in aws_lb.this : key => load_balancer.dns_name
   }
 }
 
@@ -19,13 +19,13 @@ output "alb_target_group_arn" {
   depends_on = [aws_lb_listener.this, aws_lb_listener_rule.this]
 
   value = {
-    for key, value in aws_lb_target_group.this : key => value.arn
+    for key, target_group in aws_lb_target_group.this : key => target_group.arn
   }
 }
 
 output "alb_listener_arn" {
-  description = "생성된 N개의 ALB의 listener ARN 반환"
+  description = "리스너 키별 ARN"
   value = {
-    for key, value in aws_lb_listener.this : key => value.arn
+    for key, listener in aws_lb_listener.this : key => listener.arn
   }
 }

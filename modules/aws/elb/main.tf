@@ -35,24 +35,19 @@ resource "aws_lb_listener" "this" {
   port              = each.value.port
   protocol          = each.value.protocol
 
-  dynamic "default_action" {
-    for_each = each.value.default_action.type == "forward" ? [1] : []
+  default_action {
+    type = each.value.default_action.type
+    target_group_arn = each.value.default_action.type == "forward" ? (
+      aws_lb_target_group.this[each.value.default_action.target_group_key].arn
+    ) : null
 
-    content {
-      type             = each.value.default_action.type
-      target_group_arn = aws_lb_target_group.this[each.value.default_action.target_group_key].arn
-    }
-  }
+    dynamic "fixed_response" {
+      for_each = each.value.default_action.fixed_response[*]
 
-  dynamic "default_action" {
-    for_each = each.value.default_action.type == "fixed-response" ? [1] : []
-
-    content {
-      type = each.value.default_action.type
-      fixed_response {
-        content_type = each.value.default_action.fixed_response.content_type
-        message_body = each.value.default_action.fixed_response.message_body
-        status_code  = each.value.default_action.fixed_response.status_code
+      content {
+        content_type = fixed_response.value.content_type
+        message_body = fixed_response.value.message_body
+        status_code  = fixed_response.value.status_code
       }
     }
   }

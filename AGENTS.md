@@ -3,6 +3,7 @@
 - Terraform만 사용하고 Terragrunt는 도입하지 않는다. 각 서비스에 필요한 VPC, EKS, ECS, EC2, ALB, S3 등을 선택한다. Kubernetes 배포는 `kubernetes-gitops`가 맡는다.
 - 루트는 `environments/<프로젝트>/<환경>/<리전>/<스택>/`에 둔다. 디렉터리 이동 시 기존 S3 state 주소를 보존한다. `infra-terraform`과 Fluent Bit은 비교용이다.
 - 같은 프로젝트, 환경, 리전 내에서 [허용된 방향](scripts/harness/state_policy.py)으로만 state를 읽는다. `dev`, `stg`, `prod` 간 모든 방향의 참조, 자기 참조와 순환 참조를 금지한다. 신규 네트워크는 기존 대역과 분리한다.
+- 배포 전인 현재 구조에는 `moved` 블록이나 이전 단건 출력 호환 코드를 넣지 않는다. state 변경은 금지한다.
 - **하드코딩 금지**. 설정, 입력, 출력 참조, 데이터 조회나 계산으로 해결할 수 없는 경우에만 고정값을 허용한다. [예외 사유](.agents/skills/terraform/SKILL.md#하드코딩-금지)를 코드와 PR에 남긴다.
 - [반복 단위와 자료형](.agents/skills/terraform/SKILL.md#반복-단위와-자료형)은 수명 주기, 고유 키, 순서의 의미로 결정한다. 자원 수가 늘어날 때 기존 주소를 유지한다.
 - `dynamic`은 반복하거나 생략할 수 있는 중첩 블록에만 사용한다. 고정된 단건 블록은 직접 작성한다.

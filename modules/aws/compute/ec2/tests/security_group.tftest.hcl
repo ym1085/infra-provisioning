@@ -59,3 +59,26 @@ run "reject_unregistered_zone" {
 
   expect_failures = [var.ec2_instance]
 }
+
+run "disabled_instances_skip_ami_lookup" {
+  command = plan
+
+  variables {
+    ec2_instance = { api = merge(var.ec2_instance.api, { enabled = false }) }
+  }
+
+  assert {
+    condition     = length(aws_instance.this) == 0 && length(data.aws_ami.amazon_ami) == 0
+    error_message = "사용하지 않는 인스턴스의 AMI를 조회하지 않아야 합니다."
+  }
+}
+
+run "reject_incomplete_subnets" {
+  command = plan
+
+  variables {
+    public_subnet_ids = ["subnet-00000000000000003"]
+  }
+
+  expect_failures = [var.public_subnet_ids]
+}

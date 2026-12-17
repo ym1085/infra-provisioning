@@ -22,16 +22,16 @@ variables {
   dev_aws_account_id = "000000000000"
 }
 
-run "keep_existing_dev_network" {
+run "network_outputs_by_zone" {
   command = plan
 
   assert {
     condition = (
-      output.vpc_id == output.networks["main"].vpc_id &&
-      output.private_subnet_ids == [for id in output.networks["main"].private_subnet_ids_by_zone : id] &&
-      output.public_subnet_ids == [for id in output.networks["main"].public_subnet_ids_by_zone : id]
+      output.networks.main.vpc_id == "vpc-00000000000000001" &&
+      toset(keys(output.networks.main.private_subnet_ids_by_zone)) == toset(keys(var.networks.main.subnets)) &&
+      toset(keys(output.networks.main.public_subnet_ids_by_zone)) == toset(keys(var.networks.main.subnets))
     )
-    error_message = "기존 단일 VPC 출력과 영역별 서브넷 ID가 일치해야 합니다."
+    error_message = "각 VPC의 퍼블릭과 프라이빗 서브넷은 가용 영역 키를 유지해야 합니다."
   }
 }
 
@@ -41,7 +41,6 @@ run "add_an_independent_vpc" {
   variables {
     networks = {
       main = {
-        primary  = true
         vpc_cidr = "10.201.0.0/16"
         subnets = {
           c = { public_cidr = "10.201.1.0/24", private_cidr = "10.201.32.0/20", name_suffix = "02" }
@@ -68,7 +67,6 @@ run "add_an_independent_vpc" {
     condition = (
       length(module.network) == 2 &&
       output.networks["analytics"].vpc_id != output.networks["main"].vpc_id &&
-      output.vpc_id == output.networks["main"].vpc_id &&
       keys(output.networks["main"].private_subnet_ids_by_zone) == ["a", "c"] &&
       keys(output.networks["analytics"].private_subnet_ids_by_zone) == ["b"]
     )
@@ -76,11 +74,11 @@ run "add_an_independent_vpc" {
   }
 }
 
-run "keep_primary_after_removing_second_vpc" {
+run "keep_main_after_removing_second_vpc" {
   command = plan
 
   assert {
-    condition     = keys(output.networks) == ["main"] && output.vpc_id == output.networks["main"].vpc_id
+    condition     = keys(output.networks) == ["main"] && output.networks.main.vpc_id == run.network_outputs_by_zone.networks.main.vpc_id
     error_message = "추가 네트워크 제거 후 기본 네트워크만 유지해야 합니다."
   }
 }

@@ -4,9 +4,10 @@
 #---------------------------------------
 resource "aws_route53_zone" "this" {
   for_each = {
-    for key, value in var.route53_zone_settings : key => value
-    if value.mode == "create"
+    for key, zone in var.route53_zone_settings : key => zone
+    if zone.mode == "create"
   }
+
   name = each.value.name
 
   tags = merge(var.tags, {

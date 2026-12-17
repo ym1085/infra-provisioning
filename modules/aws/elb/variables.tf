@@ -1,6 +1,6 @@
 # 네트워크 설정
 variable "vpc_id" {
-  description = "VPC ID(이미 생성되어 있는 VPC ID를 data 통해 받아오거나, 아니면 생성된 VPC ID를 넣는다)"
+  description = "대상 그룹을 연결할 VPC ID"
   type        = string
 }
 
@@ -31,10 +31,11 @@ variable "alb_listener" {
     port              = number
     protocol          = string
     load_balancer_key = string
+
     default_action = object({
-      type             = string           # ALB Listener Rule 지정 -> forward, redirect,fixed-response
-      target_group_key = optional(string) # target group forward 하는 경우 사용
-      fixed_response = optional(object({  # 고정 값을 응답해야 하는 경우 사용
+      type             = string
+      target_group_key = optional(string)
+      fixed_response = optional(object({
         content_type = optional(string)
         message_body = optional(string)
         status_code  = optional(string)
@@ -42,6 +43,21 @@ variable "alb_listener" {
     })
     env = string
   }))
+
+  validation {
+    condition = alltrue([
+      for listener in var.alb_listener : (
+        listener.default_action.type == "forward" &&
+        listener.default_action.fixed_response == null &&
+        can(var.target_group[listener.default_action.target_group_key])
+        ) || (
+        listener.default_action.type == "fixed-response" &&
+        listener.default_action.fixed_response != null &&
+        listener.default_action.target_group_key == null
+      )
+    ])
+    error_message = "기본 동작은 등록된 대상 그룹으로 전달하거나 고정 응답을 반환해야 합니다."
+  }
 }
 
 variable "alb_listener_rule" {
@@ -63,6 +79,7 @@ variable "target_group" {
     protocol    = string
     target_type = string
     env         = string
+
     health_check = object({
       path                = string
       enabled             = bool

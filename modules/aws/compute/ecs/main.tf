@@ -29,16 +29,14 @@ resource "aws_ecs_task_definition" "this" {
   network_mode             = each.value.network_mode
   requires_compatibilities = [each.value.launch_type]
 
+  container_definitions = jsonencode(local.containers_by_task[each.key])
+
   task_role_arn      = var.ecs_task_role_arn
   execution_role_arn = var.ecs_task_exec_role_arn
 
   runtime_platform {
     operating_system_family = each.value.operating_system_family
     cpu_architecture        = each.value.cpu_architecture
-  }
-
-  lifecycle {
-    ignore_changes = [container_definitions]
   }
 
   volume {
@@ -49,7 +47,10 @@ resource "aws_ecs_task_definition" "this" {
     size_in_gib = each.value.ephemeral_storage
   }
 
-  container_definitions = jsonencode(local.containers_by_task[each.key])
+  # 배포 도구가 갱신한 컨테이너 이미지를 되돌리지 않는다.
+  lifecycle {
+    ignore_changes = [container_definitions]
+  }
 
   tags = merge(var.tags, {
     Name = "${each.value.task_family}-${each.value.env}"
@@ -63,9 +64,10 @@ resource "aws_ecs_task_definition" "this" {
 resource "aws_ecs_service" "this" {
   for_each = var.ecs_service
 
-  cluster                           = aws_ecs_cluster.this[each.value.cluster_key].name
-  name                              = "${each.value.service_name}-${each.value.env}"
-  launch_type                       = each.value.launch_type
+  cluster     = aws_ecs_cluster.this[each.value.cluster_key].name
+  name        = "${each.value.service_name}-${each.value.env}"
+  launch_type = each.value.launch_type
+
   desired_count                     = each.value.desired_count
   health_check_grace_period_seconds = each.value.health_check_grace_period_sec
   task_definition                   = aws_ecs_task_definition.this[each.value.task_definition_key].arn
@@ -108,15 +110,14 @@ resource "aws_ecs_service" "this" {
 resource "aws_appautoscaling_target" "this" {
   for_each = var.ecs_appautoscaling_target
 
-  min_capacity       = each.value.min_capacity       # 최소 Task 2개가 항상 실행되도록 설정
-  max_capacity       = each.value.max_capacity       # 최대 Task 6개까지 증가 할 수 있도록 설정
-  resource_id        = each.value.resource_id        # AG를 적용할 대상 리소스 지정, 여기서는 ECS 서비스 ARN 형식의 일부 기재
-  scalable_dimension = each.value.scalable_dimension # 조정할 수 있는 AWS 리소스의 특정 속성을 지정하는 필드
-  service_namespace  = each.value.service_namespace  # ECS namespace 지정
+  min_capacity = each.value.min_capacity
+  max_capacity = each.value.max_capacity
 
-  depends_on = [
-    aws_ecs_service.this
-  ]
+  resource_id        = each.value.resource_id
+  scalable_dimension = each.value.scalable_dimension
+  service_namespace  = each.value.service_namespace
+
+  depends_on = [aws_ecs_service.this]
 }
 
 #---------------------------------------
@@ -126,8 +127,9 @@ resource "aws_appautoscaling_target" "this" {
 resource "aws_appautoscaling_policy" "this" {
   for_each = var.ecs_appautoscaling_target_policy
 
-  name               = each.value.scale_out.name
-  policy_type        = each.value.scale_out.policy_type
+  name        = each.value.scale_out.name
+  policy_type = each.value.scale_out.policy_type
+
   resource_id        = aws_appautoscaling_target.this[each.key].resource_id
   scalable_dimension = aws_appautoscaling_target.this[each.key].scalable_dimension
   service_namespace  = aws_appautoscaling_target.this[each.key].service_namespace
@@ -170,10 +172,7 @@ resource "aws_cloudwatch_metric_alarm" "this" {
     ServiceName = aws_ecs_service.this[each.value.dimensions.service_name].name
   }
 
-  # 알람 발동 시 어떤 정책을 사용할지 연결
-  alarm_actions = [
-    aws_appautoscaling_policy.this[each.key].arn
-  ]
+  alarm_actions = [aws_appautoscaling_policy.this[each.key].arn]
 
   tags = merge(var.tags, {
     Name = "${each.value.alarm_name}-${each.value.env}"

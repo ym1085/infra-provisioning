@@ -1,7 +1,6 @@
 # 클러스터와 노드 그룹은 이름이 아닌 맵 키로 추적한다.
 clusters = {
   main = {
-    primary            = true
     network_key        = "main"
     name               = "farm-market-dev"
     kubernetes_version = "1.36"

@@ -38,7 +38,7 @@ run "use_dev_network" {
 
   assert {
     condition = (
-      output.cluster_name == "farm-market-dev" &&
+      output.clusters.main.cluster_name == "farm-market-dev" &&
       output.clusters["main"].node_group_names["workers"] == "farm-market-dev-workers"
     )
     error_message = "개발 전용 클러스터 이름이 필요합니다."

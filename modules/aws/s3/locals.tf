@@ -1,4 +1,5 @@
 locals {
-  project_name = var.project_name
-  env          = var.env
+  bucket_names = {
+    for key, bucket in var.s3_bucket : key => "${bucket.bucket_name}-${bucket.env}"
+  }
 }

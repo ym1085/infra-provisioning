@@ -1,11 +1,11 @@
 # 네트워크 설정
 variable "public_subnet_ids" {
-  description = "퍼블릭 서브넷 대역 ID([subnet-xxxxxxxx, subnet-xxxxxxxx])"
+  description = "퍼블릭 서브넷 ID 목록"
   type        = list(string)
 }
 
 variable "private_subnet_ids" {
-  description = "프라이빗 서브넷 대역 ID([subnet-xxxxxxxx, subnet-xxxxxxxx])"
+  description = "프라이빗 서브넷 ID 목록"
   type        = list(string)
 }
 
@@ -76,60 +76,76 @@ variable "ecs_task_definitions" {
       env = string
     }))
   }))
+
+  validation {
+    condition = alltrue([
+      for task in var.ecs_task_definitions :
+      alltrue([for container in task.containers : container.env == task.env])
+    ])
+    error_message = "컨테이너 환경은 태스크 환경과 일치해야 합니다."
+  }
 }
 
 variable "ecs_service" {
   description = "서비스 키별 설정. cluster_key는 같은 환경의 ecs_cluster 키를 지정한다."
   type = map(object({
-    subnets                       = string
-    launch_type                   = string # ECS Launch Type ( EC2 or Fargate )
-    cluster_key                   = string
-    service_name                  = string # ECS 서비스 도메인명
-    desired_count                 = number # ECS 서비스 Task 개수
-    container_name                = string # ECS Container Name
-    container_port                = number # ALB Listen Container Port
-    task_definition_key           = string
-    env                           = string
-    health_check_grace_period_sec = number # 헬스 체크 그레이스 기간
-    assign_public_ip              = bool   # 퍼블릭 IP 지정 여부
-    target_group_key              = string
-    security_group_key            = string
+    service_name        = string
+    env                 = string
+    cluster_key         = string
+    task_definition_key = string
+    launch_type         = string
+    desired_count       = number
+
+    subnets            = string
+    assign_public_ip   = bool
+    security_group_key = string
+
+    target_group_key = string
+    container_name   = string
+    container_port   = number
+
+    health_check_grace_period_sec = number
     deployment_circuit_breaker    = bool
   }))
 
   validation {
     condition = alltrue([
       for service in values(var.ecs_service) :
+      contains(["public", "private"], service.subnets) &&
       try(var.ecs_cluster[service.cluster_key].env == service.env, false) &&
       try(var.ecs_task_definitions[service.task_definition_key].env == service.env, false)
     ])
-    error_message = "서비스는 같은 환경의 클러스터와 태스크 정의를 사용해야 합니다."
+    error_message = "서브넷 유형과 클러스터, 태스크 정의의 환경을 확인하세요."
   }
 }
 
 variable "ecs_appautoscaling_target" {
-  description = "ECS Auto Scaling Target 설정"
+  description = "서비스별 태스크 수 조정 범위와 대상 식별자"
   type = map(object({
-    min_capacity       = number # 최소 Task 2개가 항상 실행되도록 설정
-    max_capacity       = number # 최대 Task 6개까지 증가 할 수 있도록 설정
-    resource_id        = string # AG를 적용할 대상 리소스 지정, 여기서는 ECS 서비스 ARN 형식의 일부 기재
-    scalable_dimension = string # 조정할 수 있는 AWS 리소스의 특정 속성을 지정하는 필드
+    min_capacity = number
+    max_capacity = number
+
+    resource_id        = string
+    scalable_dimension = string
     service_namespace  = string
-    cluster_name       = string # AG가 어떤 ecs cluster에 매핑되는지 ecs cluster의 이름 지정
-    service_name       = string # AG가 어떤 ecs service에 매핑되는지 ecs service의 이름 지정
+
+    cluster_name = string
+    service_name = string
   }))
 }
 
 variable "ecs_appautoscaling_target_policy" {
-  description = "ECS Auto Scaling Target Policy 설정"
+  description = "확장 대상 키별 단계 조정 정책과 대기 시간"
   type = map(object({
     scale_out = object({
       name        = string
       policy_type = string
+
       step_scaling_policy_conf = object({
         adjustment_type         = string
         cooldown                = number
         metric_aggregation_type = string
+
         step_adjustment = map(object({
           metric_interval_lower_bound = number
           metric_interval_upper_bound = optional(number)
@@ -151,6 +167,7 @@ variable "ecs_cpu_scale_out_alert" {
     period              = string
     statistic           = string
     threshold           = string
+
     dimensions = object({
       cluster_name = string
       service_name = string

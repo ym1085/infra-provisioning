@@ -278,7 +278,7 @@ def keyed_map(value):
 
 def network_inputs_valid(network):
     required = {"vpc_cidr", "subnets"}
-    allowed = required | {"primary", "nat_gateway_zone"}
+    allowed = required | {"nat_gateway_zone"}
     return required <= network.keys() <= allowed and keyed_map(network["subnets"])
 
 
@@ -336,7 +336,7 @@ def node_group_valid(group):
 
 def cluster_inputs_valid(cluster):
     required = {"name", "network_key", "service_ipv4_cidr", "kubernetes_version", "node_groups"}
-    if not required <= cluster.keys() <= required | {"primary"}:
+    if cluster.keys() != required:
         return False
     groups = cluster["node_groups"]
     return (
@@ -376,9 +376,6 @@ def read_stack_inputs(root, stack, issues):
     if inputs.keys() != {key} or not keyed_map(entries) or not all(valid(item) for item in entries.values()):
         issues.append(f"{stack}: unexpected or missing public stack inputs in {key}")
         return {}
-    primary = [item.get("primary", False) for item in entries.values()]
-    if not all(isinstance(value, bool) for value in primary) or sum(primary) > 1:
-        issues.append(f"{stack}: set primary to true for at most one entry")
     return entries
 
 
@@ -456,6 +453,8 @@ def check_repo(root, inventory=None):
             continue
 
         hcl = read_tf(path)
+        if "moved" in hcl:
+            issues.append(f"{rel}: state migration blocks are not allowed")
         if hcl.get("resource") and rel.parts[:2] != ("modules", "aws"):
             issues.append(f"{rel}: resources belong in modules/aws")
         collect_references(rel, hcl, references, issues)

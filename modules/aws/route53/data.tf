@@ -4,8 +4,8 @@
 #---------------------------------------
 data "aws_route53_zone" "import_route53_zone" {
   for_each = {
-    for key, value in var.route53_zone_settings : key => value
-    if value.mode == "import"
+    for key, zone in var.route53_zone_settings : key => zone
+    if zone.mode == "import"
   }
   name         = each.value.name
   private_zone = false

@@ -119,7 +119,36 @@ run "reject_foreign_task_environment" {
   command = plan
 
   variables {
-    ecs_task_definitions = { app = merge(var.ecs_task_definitions.app, { env = "other" }) }
+    ecs_task_definitions = {
+      app = merge(var.ecs_task_definitions.app, {
+        env        = "other"
+        containers = [merge(var.ecs_task_definitions.app.containers[0], { env = "other" })]
+      })
+    }
+  }
+
+  expect_failures = [var.ecs_service]
+}
+
+run "reject_foreign_container_environment" {
+  command = plan
+
+  variables {
+    ecs_task_definitions = {
+      app = merge(var.ecs_task_definitions.app, {
+        containers = [merge(var.ecs_task_definitions.app.containers[0], { env = "other" })]
+      })
+    }
+  }
+
+  expect_failures = [var.ecs_task_definitions]
+}
+
+run "reject_invalid_subnet_type" {
+  command = plan
+
+  variables {
+    ecs_service = { orders = merge(var.ecs_service.orders, { subnets = "other" }) }
   }
 
   expect_failures = [var.ecs_service]

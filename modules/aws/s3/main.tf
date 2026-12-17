@@ -5,10 +5,10 @@
 resource "aws_s3_bucket" "this" {
   for_each = var.s3_bucket
 
-  bucket = "${each.value.bucket_name}-${each.value.env}"
+  bucket = local.bucket_names[each.key]
 
   tags = merge(var.tags, {
-    Name = "${each.value.bucket_name}-${local.env}"
+    Name = local.bucket_names[each.key]
   })
 
   lifecycle {
@@ -26,7 +26,7 @@ resource "aws_s3_bucket_versioning" "this" {
   bucket = aws_s3_bucket.this[each.key].id
 
   versioning_configuration {
-    status = each.value.bucket_versioning.versioning_configuration.status
+    status = each.value.versioning_status
   }
 
   lifecycle {
@@ -45,7 +45,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = each.value.server_side_encryption.rule.apply_server_side_encryption_by_default.sse_algorithm
+      sse_algorithm = each.value.encryption_algorithm
     }
   }
 
