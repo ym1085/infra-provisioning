@@ -22,6 +22,10 @@ description: infra-provisioning의 커밋 준비, 스테이징 검토, terraform
 5. 최초에 `pre-commit install`로 두 훅을 설치한다. `pre-commit run`으로 로컬 파일 차단, 포맷, 스테이징한 모듈 문서, 하네스, 코드 품질과 변경된 스택, 모듈과 호출자의 terraform validate 결과를 확인한다. `terraform-docs --output-check .`은 작업 디렉터리를 기준으로 하므로 미스테이징 입력과 차이를 구분한다. 문서가 바뀌면 수동 설명과 자동 표를 비교하고 해당 README만 다시 스테이징한다. 실패한 검사를 우회하지 않는다.
 6. `git diff --cached --check`와 `git diff --cached`로 최종 범위를 확인한다. 다른 작업이 섞여 있으면 함께 커밋하지 않는다.
 
+## 하드코딩 검토
+
+- 커밋 전 diff에서 새로 추가하거나 변경한 고정값을 확인한다. 설정이나 참조로 대체할 수 있으면 먼저 수정한다. 불가피한 경우에만 [예외 기준](../terraform/SKILL.md#하드코딩-금지)에 따라 코드 주석과 PR 근거를 확인한다.
+
 ## 메시지와 PR
 
 - `type(scope): 한국어 제목` 형식으로 한 가지 결과를 적는다. 여러 영역에 걸치면 scope를 생략한다. type은 feat, fix, refactor, docs, test, ci, chore 중에서 고른다.
