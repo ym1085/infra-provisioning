@@ -13,6 +13,11 @@ from tempfile import TemporaryDirectory
 import hcl2
 from lark.exceptions import LarkError
 
+if __package__:
+    from .state_policy import reference_error
+else:
+    from state_policy import reference_error
+
 
 PRIVATE_IPV4 = (
     IPv4Network("10.0.0.0/8"),
@@ -39,35 +44,39 @@ def parse_cidr(value):
     return IPv4Network(value)
 
 
-def check_networks(document):
+def check_networks(document, *, networks=None, services=None):
     """Check allocations, never route tables or ingress allow lists."""
     if not isinstance(document["reserved"], list) or not document["reserved"]:
         raise ValueError("supply the reserved ranges for existing networks")
     reserved = [parse_cidr(cidr) for cidr in document["reserved"]]
     if len(set(reserved)) != len(reserved):
         raise ValueError("duplicate reserved CIDR")
-    return check_allocations(document["environments"], reserved)
+    extra = document.get("environments", {})
+    networks = dict(networks or {})
+    services = dict(services or {})
+    if not isinstance(extra, dict) or extra.keys() & (networks.keys() | services.keys()):
+        raise ValueError("invalid or duplicated network inventory")
 
-
-def check_allocations(proposed, reserved):
-    if not isinstance(proposed, dict) or not proposed:
-        raise ValueError("environments must be a nonempty map")
-    issues = []
-    allocated = {}
-    for env, data in proposed.items():
-        vpc = parse_cidr(data["vpc"])
-        allocated[f"{env}.vpc"] = vpc
+    # Preserve the external inventory format of one optional service range per VPC.
+    for env, data in extra.items():
+        networks[env] = data
         if not isinstance(data.get("eks"), bool):
             raise ValueError("specify whether this environment uses EKS")
         if data["eks"]:
-            service = parse_cidr(data["service"])
-            if not 12 <= service.prefixlen <= 24 or not any(
-                service.subnet_of(network) for network in PRIVATE_IPV4
-            ):
-                issues.append(f"{env}.service must be an RFC 1918 network with prefix /12 to /24")
-            allocated[f"{env}.service"] = service
+            services[env] = data["service"]
         elif "service" in data:
             raise ValueError("unexpected Kubernetes Service CIDR without EKS")
+    return check_allocations(networks, services, reserved)
+
+
+def check_allocations(networks, services, reserved):
+    if not networks:
+        raise ValueError("environments must be a nonempty map")
+    issues = []
+    allocated = {}
+    for env, data in networks.items():
+        vpc = parse_cidr(data["vpc"])
+        allocated[f"{env}.vpc"] = vpc
         subnets = data["subnets"]
         if not isinstance(subnets, dict) or not subnets:
             raise ValueError("subnets must be a nonempty map")
@@ -78,12 +87,19 @@ def check_allocations(proposed, reserved):
         for a, b in combinations(parsed, 2):
             if parsed[a].overlaps(parsed[b]):
                 issues.append(f"{env} subnet overlap: {a}, {b}")
+    # Several clusters may share one VPC. Allocate each VPC only once.
+    for label, value in services.items():
+        service = parse_cidr(value)
+        if not 12 <= service.prefixlen <= 24 or not any(service.subnet_of(network) for network in PRIVATE_IPV4):
+            issues.append(f"{label}.service must be an RFC 1918 network with prefix /12 to /24")
+        allocated[f"{label}.service"] = service
+
     for name, network in allocated.items():
         if any(network.overlaps(other) for other in reserved):
             issues.append(f"{name} overlaps a reserved network")
     for a, b in combinations(allocated, 2):
         if allocated[a].overlaps(allocated[b]):
-            issues.append(f"allocation overlap: {a}, {b}")
+            issues.append("allocation overlap: " + ", ".join(sorted((a, b))))
     return issues
 
 
@@ -159,11 +175,17 @@ def check_state_graph(states, references):
         else:
             graph[consumer].add(target.parent)
 
+    # 순환과 허용되지 않은 단방향 참조를 각각 보고한다.
     try:
         TopologicalSorter(graph).prepare()
     except CycleError as error:
         cycle = " -> ".join(str(stack) for stack in error.args[1])
         issues.append(f"state cycle: {cycle}")
+    for consumer, producers in graph.items():
+        for producer in sorted(producers):
+            error = reference_error(consumer, producer)
+            if error:
+                issues.append(f"{consumer}/remote_state.tf: {error} ({producer})")
     return issues
 
 
@@ -246,19 +268,85 @@ def terraform_paths(root):
                 yield rel
 
 
-def check_subnet_pairs(project, data):
-    """Each zone index creates one public and one private subnet."""
-    zones = data.get("zones")
-    if not isinstance(zones, list) or not zones or any(
-        not isinstance(zone, str) or not re.fullmatch("[a-z]", zone) for zone in zones
-    ):
-        return [f"{project}: expected a list of zone suffixes"]
-    if len(set(zones)) != len(zones) or (data.get("eks") and len(zones) < 2):
-        return [f"{project}: zones must be unique and EKS requires at least two"]
-    expected = {f"{role}-{zone}" for zone in zones for role in ("public", "private")}
-    if set(data["subnets"]) != expected:
-        return [f"{project}: expected public and private subnets for each zone"]
-    return []
+def keyed_map(value):
+    return isinstance(value, dict) and bool(value) and all(
+        isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", key)
+        and isinstance(item, dict)
+        for key, item in value.items()
+    )
+
+
+def network_inputs_valid(network):
+    required = {"vpc_cidr", "subnets"}
+    allowed = required | {"primary", "nat_gateway_zone"}
+    return required <= network.keys() <= allowed and keyed_map(network["subnets"])
+
+
+def subnet_pairs(label, network, issues):
+    subnets = {}
+    suffixes = set()
+    for zone, pair in network["subnets"].items():
+        if not re.fullmatch("[a-z]", zone) or pair.keys() != {"public_cidr", "private_cidr", "name_suffix"}:
+            issues.append(f"{label}: expected public and private subnets with a name_suffix for each zone")
+            continue
+        suffix = pair["name_suffix"]
+        if not isinstance(suffix, str) or not suffix.strip() or suffix in suffixes:
+            issues.append(f"{label}: subnet name suffixes must be nonempty and unique")
+        else:
+            suffixes.add(suffix)
+        subnets[f"public-{zone}"] = pair["public_cidr"]
+        subnets[f"private-{zone}"] = pair["private_cidr"]
+
+    zone = network.get("nat_gateway_zone")
+    if zone is not None and (not isinstance(zone, str) or zone not in network["subnets"]):
+        issues.append(f"{label}: unknown NAT gateway zone")
+    return subnets
+
+
+def taints_valid(taints):
+    if not isinstance(taints, dict):
+        return False
+    for key, taint in taints.items():
+        if not key.strip() or not isinstance(taint, dict) or taint.keys() - {"value", "effect"}:
+            return False
+        if taint.get("effect") not in ("NO_SCHEDULE", "NO_EXECUTE", "PREFER_NO_SCHEDULE"):
+            return False
+        if taint.get("value") is not None and not isinstance(taint["value"], str):
+            return False
+    return True
+
+
+def node_group_valid(group):
+    fields = {"instance_types", "capacity_type", "ami_type", "min_size", "desired_size", "max_size"}
+    if not fields <= group.keys() <= fields | {"taints"}:
+        return False
+    minimum, desired, maximum = group["min_size"], group["desired_size"], group["max_size"]
+    types = group["instance_types"]
+    return (
+        isinstance(types, list) and bool(types)
+        and all(isinstance(value, str) and value.strip() for value in types)
+        and len(types) == len(set(types))
+        and group["capacity_type"] in ("ON_DEMAND", "SPOT", "CAPACITY_BLOCK")
+        and isinstance(group["ami_type"], str) and bool(group["ami_type"].strip())
+        and all(type(size) is int for size in (minimum, desired, maximum))
+        and 0 <= minimum <= desired <= maximum and maximum > 0
+        and taints_valid(group.get("taints", {}))
+    )
+
+
+def cluster_inputs_valid(cluster):
+    required = {"name", "network_key", "service_ipv4_cidr", "kubernetes_version", "node_groups"}
+    if not required <= cluster.keys() <= required | {"primary"}:
+        return False
+    groups = cluster["node_groups"]
+    return (
+        isinstance(cluster["name"], str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,54}", cluster["name"])
+        and isinstance(cluster["network_key"], str)
+        and isinstance(cluster["kubernetes_version"], str) and re.fullmatch(r"1[.][0-9]+", cluster["kubernetes_version"])
+        and keyed_map(groups)
+        and all(len(f'{cluster["name"]}-{key}') <= 63 for key in groups)
+        and all(node_group_valid(group) for group in groups.values())
+    )
 
 
 def read_stack_inputs(root, stack, issues):
@@ -269,57 +357,73 @@ def read_stack_inputs(root, stack, issues):
         path = root / source
         if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
             issues.append(f"{stack}: missing or invalid {source}")
-            return None
+            return {}
         values[name] = read_tf(path)
 
-    expected = {"project_name": stack.parts[1], "env": stack.parts[2]}
-    if values["common.auto.tfvars"] != expected:
-        issues.append(f"{stack}: common inputs must match project and environment")
+    common = values["common.auto.tfvars"]
+    region = common.get("aws_region")
+    if (
+        not isinstance(region, str) or not re.fullmatch(r"[a-z]{2}(-[a-z]+)+-[0-9]+", region)
+        or region.replace("-", "") != stack.parts[3]
+        or common != {"project_name": stack.parts[1], "env": stack.parts[2], "aws_region": region}
+    ):
+        issues.append(f"{stack}: common inputs must match project, environment and region")
+
     inputs = values["terraform.tfvars"]
-    allowed = (
-        {"vpc_cidr", "zones", "subnets", "enable_single_nat_gateway"}
-        if stack.name == "network" else {"kubernetes_version", "service_ipv4_cidr"}
-    )
-    if inputs.keys() != allowed:
-        issues.append(f"{stack}: unexpected or missing public stack inputs")
-        return None
-    return inputs
+    key = "networks" if stack.name == "network" else "clusters"
+    valid = network_inputs_valid if key == "networks" else cluster_inputs_valid
+    entries = inputs.get(key)
+    if inputs.keys() != {key} or not keyed_map(entries) or not all(valid(item) for item in entries.values()):
+        issues.append(f"{stack}: unexpected or missing public stack inputs in {key}")
+        return {}
+    primary = [item.get("primary", False) for item in entries.values()]
+    if not all(isinstance(value, bool) for value in primary) or sum(primary) > 1:
+        issues.append(f"{stack}: set primary to true for at most one entry")
+    return entries
 
 
 def check_project_networks(root, projects, inventory):
-    """Compare the network and EKS inputs from each farm-market environment."""
+    """Resolve each cluster against its own project, environment and region."""
     issues = []
-    allocations = {}
-    for stack in sorted(projects):
-        if stack.parts[1:2] != ("farm-market",) or stack.parts[4:] not in {
-            ("network",), ("compute", "eks"),
-        }:
-            continue
-        project = str(Path(*stack.parts[:4]))
-        inputs = read_stack_inputs(root, stack, issues)
-        if inputs is None:
-            continue
-        data = allocations.setdefault(project, {"eks": False})
-        if stack.name == "network":
-            data.update(vpc=inputs["vpc_cidr"], zones=inputs["zones"], subnets=inputs["subnets"])
-        else:
-            data.update(eks=True, service=inputs["service_ipv4_cidr"])
+    networks = {}
+    services = {}
+    regions = {
+        Path(*stack.parts[:4]) for stack in projects
+        if stack.parts[4:] in {("network",), ("compute", "eks")}
+    }
+    for region in sorted(regions):
+        network_stack = region / "network"
+        eks_stack = region / "compute/eks"
+        vpcs = read_stack_inputs(root, network_stack, issues) if network_stack in projects else {}
+        for key, network in vpcs.items():
+            label = str(network_stack / key)
+            subnets = subnet_pairs(label, network, issues)
+            if subnets:
+                networks[label] = {"vpc": network["vpc_cidr"], "subnets": subnets}
 
-    for project in list(allocations):
-        if "vpc" not in allocations[project]:
-            issues.append(f"{project}: EKS requires network inputs")
-            del allocations[project]
+        if eks_stack not in projects:
             continue
-        issues.extend(check_subnet_pairs(project, allocations[project]))
+        names = set()
+        for key, cluster in read_stack_inputs(root, eks_stack, issues).items():
+            label = str(eks_stack / key)
+            network = vpcs.get(cluster["network_key"])
+            if not network:
+                issues.append(f"{label}: unknown network_key")
+            elif len(network["subnets"]) < 2:
+                issues.append(f"{label}: EKS requires at least two zones")
+            # IAM 역할 이름은 대소문자만 다른 두 클러스터를 구분하지 못한다.
+            name = cluster["name"].lower()
+            if name in names:
+                issues.append(f"{label}: duplicate cluster name")
+            names.add(name)
+            if not any(group["desired_size"] > 0 for group in cluster["node_groups"].values()):
+                issues.append(f"{label}: CoreDNS requires at least one worker")
+            services[label] = cluster["service_ipv4_cidr"]
 
-    if inventory is None:
-        if allocations:
-            issues.extend(check_allocations(allocations, []))
-    else:
-        extra = inventory.get("environments", {})
-        if not isinstance(extra, dict) or allocations.keys() & extra.keys():
-            raise ValueError("invalid or duplicated network inventory")
-        issues.extend(check_networks({**inventory, "environments": {**allocations, **extra}}))
+    if inventory is not None:
+        issues.extend(check_networks(inventory, networks=networks, services=services))
+    elif networks:
+        issues.extend(check_allocations(networks, services, []))
     return issues
 
 

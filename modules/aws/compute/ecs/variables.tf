@@ -5,13 +5,9 @@ variable "project_name" {
 }
 
 variable "aws_region" {
-  description = "AWS 가용영역 설정"
+  description = "기존 호출과의 호환용 입력. 배포 리전은 AWS provider에서 지정한다."
   type        = string
-  default     = "ap-northeast-2"
-  validation {
-    condition     = contains(["ap-northeast-2"], var.aws_region)
-    error_message = "지원되지 않는 AWS 리전입니다."
-  }
+  default     = null
 }
 
 variable "availability_zones" {
@@ -25,9 +21,9 @@ variable "aws_account" {
 }
 
 variable "env" {
-  description = "AWS 개발 환경 설정"
+  description = "기존 호출과의 호환용 입력. 환경은 각 리소스의 env에서 지정한다."
   type        = string
-  default     = "stg"
+  default     = null
 }
 
 # 네트워크 설정
@@ -58,7 +54,7 @@ variable "private_subnet_ids" {
 
 # ECS 서비스 설정
 variable "ecs_cluster" {
-  description = "ECS Cluster 설정"
+  description = "클러스터 키별 AWS 이름과 환경. 서비스는 이 맵의 키로 연결한다."
   type = map(object({
     cluster_name = string
     env          = string
@@ -77,15 +73,36 @@ variable "ecs_security_group" {
 variable "ecs_sg_rules" {
   description = "ECS 보안그룹 규칙"
   type = map(object({
-    type                         = string
-    description                  = string
-    security_group_key           = string
-    from_port                    = number
-    to_port                      = number
-    ip_protocol                  = string
-    cidr_ipv4                    = optional(list(string))
-    referenced_security_group_id = optional(list(string))
+    type                          = string
+    description                   = string
+    security_group_key            = string
+    from_port                     = number
+    to_port                       = number
+    ip_protocol                   = string
+    cidr_ipv4                     = optional(list(string), [])
+    referenced_security_group_id  = optional(list(string))
+    referenced_security_group_ids = optional(map(string), {})
   }))
+
+  validation {
+    condition = alltrue([
+      for rule in values(var.ecs_sg_rules) :
+      rule.referenced_security_group_id == null || length(rule.referenced_security_group_ids) == 0
+    ])
+    error_message = "한 규칙에서 referenced_security_group_ids 맵과 기존 referenced_security_group_id 목록을 함께 쓸 수 없습니다."
+  }
+
+  validation {
+    condition = alltrue([
+      for rule in values(var.ecs_sg_rules) :
+      length(distinct(values(rule.referenced_security_group_ids))) == length(rule.referenced_security_group_ids) &&
+      alltrue([
+        for peer, id in rule.referenced_security_group_ids :
+        can(regex("^[a-zA-Z0-9_-]+$", peer)) && try(trimspace(id) != "", false)
+      ])
+    ])
+    error_message = "참조 키에는 영문, 숫자, 하이픈과 밑줄만 사용하고, 비어 있거나 중복된 보안 그룹 ID는 제거하세요."
+  }
 }
 
 variable "ecs_task_role_arn" {
@@ -143,13 +160,13 @@ variable "ecs_task_definitions" {
 }
 
 variable "ecs_service" {
-  description = "ECS 서비스 설정"
+  description = "서비스 키별 설정. cluster_key는 같은 환경의 ecs_cluster 키를 지정한다."
   type = map(object({
     subnets                       = string
     launch_type                   = string # ECS Launch Type ( EC2 or Fargate )
     service_role                  = string # ECS Service Role
     deployment_controller         = string
-    cluster_name                  = string
+    cluster_key                   = string
     service_name                  = string # ECS 서비스 도메인명
     desired_count                 = number # ECS 서비스 Task 개수
     container_name                = string # ECS Container Name
@@ -162,6 +179,14 @@ variable "ecs_service" {
     security_group_name           = string
     deployment_circuit_breaker    = bool
   }))
+
+  validation {
+    condition = alltrue([
+      for service in values(var.ecs_service) :
+      try(var.ecs_cluster[service.cluster_key].env == service.env, false)
+    ])
+    error_message = "각 ECS 서비스의 cluster_key는 같은 환경의 ecs_cluster 키여야 합니다."
+  }
 }
 
 variable "ecs_appautoscaling_target" {

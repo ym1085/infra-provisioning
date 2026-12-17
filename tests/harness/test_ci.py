@@ -44,19 +44,28 @@ class TerraformCITests(unittest.TestCase):
         }
         self.assertEqual(stack_directories(ROOT), owners)
 
-    def test_farm_market_eks_only_reads_its_dev_network(self):
-        project = ROOT / "environments/farm-market/dev/apnortheast2"
-        network = project / "network"
-        eks = project / "compute/eks"
+    def test_eks_only_reads_its_own_network(self):
+        for stack in stack_directories(ROOT):
+            if stack.parts[4:] != ("compute", "eks"):
+                continue
+            with self.subTest(stack=stack):
+                self.assert_eks_backend(ROOT / stack)
+
+    def assert_eks_backend(self, eks):
+        network = eks.parent.parent / "network"
+        common = read_tf(eks / "common.auto.tfvars")
         backend = read_tf(network / "backend.tf")["terraform"][0]["backend"][0]["s3"]
         sources = read_tf(eks / "remote_state.tf")["data"]
         self.assertEqual(len(sources), 1)
         reference = sources[0]["terraform_remote_state"]["network"]
         self.assertEqual(reference["backend"], "s3")
-        for key in ("bucket", "key", "region", "profile"):
+        for key in ("bucket", "key"):
             self.assertEqual(reference["config"][key], backend[key])
+        self.assertEqual(reference["config"]["region"], "${var.aws_region}")
+        self.assertEqual(reference["config"]["profile"], "${var.project_name}-${var.env}")
         for stack in (network, eks):
             config = read_tf(stack / "backend.tf")["terraform"][0]["backend"][0]["s3"]
-            self.assertEqual(config["profile"], "farm-market-dev")
+            self.assertEqual(config["profile"], f'{common["project_name"]}-{common["env"]}')
+            self.assertEqual(config["region"], common["aws_region"])
             self.assertTrue(config["use_lockfile"])
             self.assertTrue(config["encrypt"])

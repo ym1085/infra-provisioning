@@ -7,8 +7,10 @@ terraform {
   }
 }
 
+#---------------------------------------
 # 프라이빗 EKS 제어 영역
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_cluster
+#---------------------------------------
 resource "aws_eks_cluster" "this" {
   name     = var.name
   role_arn = aws_iam_role.cluster.arn
@@ -42,26 +44,40 @@ resource "aws_eks_cluster" "this" {
   depends_on = [aws_iam_role_policy_attachment.cluster]
 }
 
-# 프라이빗 서브넷의 기본 관리형 노드 그룹
+#---------------------------------------
+# 프라이빗 서브넷의 워크로드별 관리형 노드 그룹
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eks_node_group
+#---------------------------------------
 resource "aws_eks_node_group" "workers" {
+  for_each = var.node_groups
+
   cluster_name    = aws_eks_cluster.this.name
-  node_group_name = "${var.name}-workers"
+  node_group_name = "${var.name}-${each.key}"
   node_role_arn   = aws_iam_role.node.arn
   subnet_ids      = var.private_subnet_ids
   version         = aws_eks_cluster.this.version
 
-  ami_type       = "AL2023_x86_64_STANDARD"
-  capacity_type  = "ON_DEMAND"
-  instance_types = ["t3.medium"]
+  ami_type       = each.value.ami_type
+  capacity_type  = each.value.capacity_type
+  instance_types = each.value.instance_types
 
   scaling_config {
-    min_size     = 1
-    desired_size = 1
-    max_size     = 2
+    min_size     = each.value.min_size
+    desired_size = each.value.desired_size
+    max_size     = each.value.max_size
   }
 
-  tags = merge(var.tags, { Name = "${var.name}-workers" })
+  dynamic "taint" {
+    for_each = each.value.taints
+
+    content {
+      key    = taint.key
+      value  = taint.value.value
+      effect = taint.value.effect
+    }
+  }
+
+  tags = merge(var.tags, { Name = "${var.name}-${each.key}" })
 
   # 첫 노드가 등록될 때 CNI와 노드 권한을 사용할 수 있어야 한다.
   depends_on = [

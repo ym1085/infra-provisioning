@@ -24,7 +24,7 @@ description: infra-provisioning의 커밋 준비, 스테이징 검토, terraform
 1. `git status --short --branch`, `git diff`, `git diff --cached`로 기존 변경과 요청 범위를 구분한다. 메시지 초안 요청이면 초안만 작성한다.
 2. Terraform 변경은 [검증 절차](../terraform/SKILL.md)와 [하네스](../harness/SKILL.md)를 따른다. 대상 루트와 호출자, state 의존 방향, 교체 위험과 미실행 검사를 정리한다.
 3. 모듈 README에는 사용 목적, 전제 조건과 변경 영향을 직접 쓴다. 자동 표는 변수와 출력의 한국어 `description`에서 생성한다. [커밋 전 확인](../../../README.md#커밋-전-확인)을 따른다.
-4. 커밋 요청이 있다면 논리적으로 한 변경에 필요한 파일만 지정해 스테이징한다. 부분 변경과 기존 인덱스를 보존한다. farm-market 개발 스택의 공개 설정인 common.auto.tfvars와 terraform.tfvars만 허용한다. 로컬 tfvars, 키, state, plan 파일을 포함하지 않는다.
+4. 커밋 요청이 있다면 논리적으로 한 변경에 필요한 파일만 지정해 스테이징한다. 부분 변경과 기존 인덱스를 보존한다. 공개 입력은 훅에서 허용한 경로의 `common.auto.tfvars`와 `terraform.tfvars`만 포함한다. 새 스택은 입력 검증을 추가한 후 해당 파일만 허용한다. 로컬 tfvars, 키, state, plan 파일을 포함하지 않는다.
 5. 최초에 `pre-commit install`로 두 훅을 설치한다. `pre-commit run`으로 로컬 파일 차단, 포맷, 스테이징한 모듈 문서, 하네스, 코드 품질과 변경된 스택, 모듈과 호출자의 terraform validate 결과를 확인한다. `terraform-docs --output-check .`은 작업 디렉터리를 기준으로 하므로 미스테이징 입력과 차이를 구분한다. 문서가 바뀌면 수동 설명과 자동 표를 비교하고 해당 README만 다시 스테이징한다. 실패한 검사를 우회하지 않는다.
 6. `git diff --cached --check`와 `git diff --cached`로 최종 범위를 확인한다. 다른 작업이 섞여 있으면 함께 커밋하지 않는다.
 
@@ -45,6 +45,12 @@ fix(network): 환경 간 state 참조 차단
 ```
 
 - 실행 요청 범위에 맞춰 커밋, push, PR을 구분한다. 대상 브랜치는 저장소의 PR 검사 조건과 실제 원격 브랜치를 확인해 정한다.
+
+## PR 담당자와 레이블
+
+- 작업 PR과 기본 브랜치 병합 PR 모두 담당자를 `ym1085`로 지정한다. 리뷰어와 담당자를 구분한다.
+- 기능 추가, 구조 개선, 자동화에는 `enhancement`, 오류 수정에는 `bug`, 문서 변경에는 `documentation`을 사용한다. 실제 변경 범위가 둘 이상일 때만 여러 개를 붙인다. 승격 PR도 포함된 변경을 기준으로 선택한다.
+- CLI는 `gh pr create --assignee ym1085 --label enhancement`처럼 유형에 맞게 지정한다. 생성 후 `gh pr view --json assignees,labels`로 확인하고 누락된 항목은 병합 전에 보완한다.
 
 ## PR 본문
 

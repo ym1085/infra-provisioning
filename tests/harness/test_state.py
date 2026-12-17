@@ -92,3 +92,26 @@ class StateGraphTests(TestCase):
         ref = edge(self.alb, self.network)
         ref[2]["config"]["bucket"] = "${var.bucket}"
         self.assertIn("cannot verify", check_state_graph(self.states, [ref])[0])
+
+    def test_eks_can_read_network_but_network_cannot_read_eks(self):
+        eks = stack("compute/eks")
+        self.states[address(eks)] = eks / "backend.tf"
+        self.assertFalse(check_state_graph(self.states, [edge(eks, self.network)]))
+        errors = check_state_graph(self.states, [edge(self.network, eks)])
+        self.assertIn("direction not allowed", errors[0])
+
+    def test_new_consumer_must_register_its_dependencies(self):
+        new_stack = stack("new")
+        self.states[address(new_stack)] = new_stack / "backend.tf"
+        errors = check_state_graph(self.states, [edge(new_stack, self.network)])
+        self.assertIn("direction not allowed", errors[0])
+
+    def test_wrong_project_or_region(self):
+        for target, reason in (
+            (stack("network", project="other"), "cross-project"),
+            (Path("environments/farm-market/dev/useast1/network"), "cross-region"),
+        ):
+            with self.subTest(target=target):
+                self.states[address(target)] = target / "backend.tf"
+                errors = check_state_graph(self.states, [edge(self.ecs, target)])
+                self.assertIn(reason, errors[0])

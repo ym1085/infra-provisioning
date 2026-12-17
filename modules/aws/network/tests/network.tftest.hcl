@@ -15,8 +15,18 @@ mock_provider "aws" {
   }
 
   override_resource {
-    target = aws_subnet.public_subnet[0]
+    target = aws_subnet.public_subnet["a"]
     values = { id = "subnet-00000000000000001" }
+  }
+
+  override_resource {
+    target = aws_subnet.public_subnet["c"]
+    values = { id = "subnet-00000000000000002" }
+  }
+
+  override_resource {
+    target = aws_subnet.private_subnet["b"]
+    values = { id = "subnet-00000000000000003" }
   }
 }
 
@@ -26,10 +36,22 @@ variables {
   vpc_cidr             = "10.201.0.0/16"
   enable_dns_support   = true
   enable_dns_hostnames = true
-  availability_zones   = ["ap-northeast-2a", "ap-northeast-2c"]
-  public_subnets_cidr  = ["10.201.0.0/24", "10.201.1.0/24"]
-  private_subnets_cidr = ["10.201.16.0/20", "10.201.32.0/20"]
-  tags                 = { Project = "example" }
+  subnets = {
+    a = {
+      availability_zone = "ap-northeast-2a"
+      public_cidr       = "10.201.0.0/24"
+      private_cidr      = "10.201.16.0/20"
+      name_suffix       = "01"
+    }
+    c = {
+      availability_zone = "ap-northeast-2c"
+      public_cidr       = "10.201.1.0/24"
+      private_cidr      = "10.201.32.0/20"
+      name_suffix       = "02"
+    }
+  }
+
+  tags = { Project = "example" }
 }
 
 run "preserve_defaults" {
@@ -46,8 +68,8 @@ run "preserve_defaults" {
 
   assert {
     condition = (
-      aws_subnet.public_subnet[0].tags == tomap({ Project = "example", Name = "example-sub-pub-dev-01" }) &&
-      aws_subnet.private_subnet[1].tags == tomap({ Project = "example", Name = "example-sub-pri-dev-02" })
+      aws_subnet.public_subnet["a"].tags == tomap({ Project = "example", Name = "example-sub-pub-dev-01" }) &&
+      aws_subnet.private_subnet["c"].tags == tomap({ Project = "example", Name = "example-sub-pri-dev-02" })
     )
     error_message = "서브넷의 기존 이름과 공통 태그를 유지해야 합니다."
   }
@@ -57,27 +79,27 @@ run "share_nat_and_separate_subnet_roles" {
   command = plan
 
   variables {
-    enable_single_nat_gateway = true
-    public_subnet_tags        = { "kubernetes.io/role/elb" = "1" }
-    private_subnet_tags       = { "kubernetes.io/role/internal-elb" = "1" }
+    nat_gateway_zone    = "a"
+    public_subnet_tags  = { "kubernetes.io/role/elb" = "1" }
+    private_subnet_tags = { "kubernetes.io/role/internal-elb" = "1" }
   }
 
   assert {
     condition = (
       length(aws_eip.nat) == 1 &&
       length(aws_nat_gateway.shared) == 1 &&
-      aws_nat_gateway.shared[0].allocation_id == aws_eip.nat[0].id &&
-      aws_nat_gateway.shared[0].subnet_id == aws_subnet.public_subnet[0].id
+      aws_nat_gateway.shared["shared"].allocation_id == aws_eip.nat["shared"].id &&
+      aws_nat_gateway.shared["shared"].subnet_id == aws_subnet.public_subnet["a"].id
     )
-    error_message = "첫 퍼블릭 서브넷에 탄력적 IP를 연결한 NAT 게이트웨이 하나가 필요합니다."
+    error_message = "지정한 영역의 퍼블릭 서브넷에 탄력적 IP를 연결한 NAT 게이트웨이 하나가 필요합니다."
   }
 
   assert {
     condition = (
       length(aws_route.private_default) == 1 &&
-      aws_route.private_default[0].destination_cidr_block == "0.0.0.0/0" &&
-      aws_route.private_default[0].nat_gateway_id == aws_nat_gateway.shared[0].id &&
-      aws_route.private_default[0].route_table_id == aws_route_table.private_route_table.id &&
+      aws_route.private_default["shared"].destination_cidr_block == "0.0.0.0/0" &&
+      aws_route.private_default["shared"].nat_gateway_id == aws_nat_gateway.shared["shared"].id &&
+      aws_route.private_default["shared"].route_table_id == aws_route_table.private_route_table.id &&
       alltrue([
         for association in aws_route_table_association.private_route_table_association :
         association.route_table_id == aws_route_table.private_route_table.id
@@ -105,23 +127,51 @@ run "share_nat_and_separate_subnet_roles" {
   }
 }
 
+run "add_zone_before_existing_nat" {
+  command = plan
+
+  variables {
+    nat_gateway_zone = "c"
+    subnets = merge(var.subnets, {
+      b = {
+        availability_zone = "ap-northeast-2b"
+        public_cidr       = "10.201.2.0/24"
+        private_cidr      = "10.201.48.0/20"
+        name_suffix       = "03"
+      }
+    })
+  }
+
+  assert {
+    condition = (
+      length(aws_subnet.public_subnet) == 3 &&
+      length(aws_subnet.private_subnet) == 3 &&
+      aws_subnet.private_subnet["c"].tags.Name == "example-sub-pri-dev-02" &&
+      aws_subnet.public_subnet["c"].cidr_block == "10.201.1.0/24" &&
+      aws_nat_gateway.shared["shared"].subnet_id == aws_subnet.public_subnet["c"].id &&
+      aws_route_table_association.public_route_table_association["c"].subnet_id == output.public_subnet_ids_by_zone["c"] &&
+      aws_route_table_association.private_route_table_association["b"].subnet_id == output.private_subnet_ids_by_zone["b"]
+    )
+    error_message = "가용 영역을 추가해도 기존 서브넷 이름, 연결 및 NAT 위치를 유지해야 합니다."
+  }
+}
+
 run "reject_duplicate_zones" {
   command = plan
 
   variables {
-    availability_zones = ["ap-northeast-2a", "ap-northeast-2a"]
+    subnets = merge(var.subnets, { duplicate = var.subnets["a"] })
   }
 
-  expect_failures = [var.availability_zones]
+  expect_failures = [var.subnets]
 }
 
-run "reject_unpaired_subnets" {
+run "reject_unknown_nat_zone" {
   command = plan
 
   variables {
-    public_subnets_cidr  = ["10.201.0.0/24"]
-    private_subnets_cidr = ["10.201.16.0/20", "10.201.32.0/20", "10.201.48.0/20"]
+    nat_gateway_zone = "b"
   }
 
-  expect_failures = [var.public_subnets_cidr, var.private_subnets_cidr]
+  expect_failures = [var.nat_gateway_zone]
 }
