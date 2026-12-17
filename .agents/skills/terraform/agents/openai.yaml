@@ -1,0 +1,4 @@
+interface:
+  display_name: "Infra Provisioning Terraform"
+  short_description: "farm-market의 AWS 인프라와 Terraform 스택 설계 및 검증"
+  default_prompt: "Use $terraform to review the target stack, its dependencies and the safest validation steps for this change."

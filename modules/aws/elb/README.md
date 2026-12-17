@@ -1,3 +1,10 @@
+# 애플리케이션 로드 밸런서
+
+ALB, 보안 그룹, 리스너와 대상 그룹을 만들고 요청 경로에 따라 트래픽을 전달한다.
+
+- 같은 VPC의 `vpc_id`와 `public_subnet_ids`를 전달한다. 리스너의 `load_balancer_arn`에는 `alb` 맵의 키를, 전달 규칙의 `target_group_name`에는 `target_group` 맵의 키를 넣는다.
+- 경로와 우선순위를 변경할 때는 같은 리스너의 기존 규칙과 비교한다. 대상 그룹을 교체할 때는 ECS의 대상 등록과 CodeDeploy의 트래픽 전환 설정을 함께 확인한다.
+
 <!-- BEGIN_TF_DOCS -->
 ## Providers
 
