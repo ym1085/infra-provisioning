@@ -1,0 +1,4 @@
+interface:
+  display_name: "Infra Provisioning Commit"
+  short_description: "인프라 변경 범위, 문서, 검증 결과와 커밋 메시지 정리"
+  default_prompt: "Use $commit to review the intended changes and prepare a scoped Korean commit message."

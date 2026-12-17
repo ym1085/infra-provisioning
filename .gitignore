@@ -130,24 +130,34 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-# 컴파일된 파일 
-*.tfstate 
-*.tfstate.backup 
+# Terraform 입력, 상태, plan과 로컬 캐시
+*.tfstate
+*.tfstate.*
 *.tfvars
-terraform.tfvars
+*.tfvars.json
 .terraform.tfstate.lock.info
-.apikey.txt
-
-# 모듈 디렉토리 
+tfplan
+tfplan.*
+*.tfplan
+*.tfplan.*
 .terraform/
 .pluralith/
+crash.log
+crash.*.log
 
-.DS_Store
-
+# 인증 정보
+.apikey.txt
+*.pem
+*.key
+*.p12
+*.pfx
 modules/aws/compute/ec2/keypair/
-
-.idea/*
-.vscode/*
-
-# assume-role 스크립트
 scripts/assume-role.sh
+
+# 로컬 개발 환경
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.idea/
+.vscode/

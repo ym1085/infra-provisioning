@@ -1,0 +1,48 @@
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      - id: protect-local-files
+        name: Block Terraform inputs, state, plans and private keys
+        language: fail
+        entry: "로컬 전용 파일입니다. 스테이징에서 제외하세요."
+        fail_fast: true
+        files: |
+          (?ix)(^|/)(
+            \.terraform/.* |
+            .*\.tfstate(?:\..*)? |
+            .*\.tfvars(?:\.json)? |
+            (?:.*\.)?tfplan(?:\..*)? |
+            .*\.(?:pem|key|p12|pfx) |
+            (?:id_rsa|id_ed25519|\.env|\.?apikey\.txt) |
+            keypair/.*
+          )$
+
+      - id: terraform-fmt
+        name: Check Terraform formatting
+        entry: terraform fmt -check -diff
+        language: system
+        types: [file]
+        files: '\.(tf|tf(test|mock)\.hcl)$'
+
+      - id: terraform-docs
+        name: Refresh staged Terraform module documentation
+        entry: python3 -B scripts/terraform_docs.py
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: infra-harness
+        name: Verify staged Terraform and Atlantis rules
+        entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B scripts/harness/check.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: commit-message
+        name: Check commit subject and body
+        entry: python3 -B scripts/harness/commit_message.py
+        language: system
+        stages: [commit-msg]

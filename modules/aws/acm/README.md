@@ -1,3 +1,10 @@
+# ACM 인증서
+
+`mode`가 `create`이면 인증서 발급을 요청하고, `import`이면 외부 인증서를 ACM에 등록한다.
+
+- DNS 검증 시 `acm_certificate`와 `route_zone_ids`에 같은 키를 사용한다. 외부 인증서의 개인 키는 Git에 저장하지 않는다.
+- 모듈은 발급 완료를 기다리지 않는다. 인증서를 교체할 때는 새 인증서의 발급 상태와 리스너에 연결된 ARN을 함께 확인한다.
+
 <!-- BEGIN_TF_DOCS -->
 ## Providers
 

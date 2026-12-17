@@ -1,0 +1,182 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+from scripts.harness.check import check_networks, check_repo, parse_inventory
+
+
+class NetworkTests(unittest.TestCase):
+    def setUp(self):
+        self.dev = {
+            "eks": True,
+            "vpc": "10.180.0.0/16",
+            "service": "172.25.0.0/16",
+            "subnets": {"a": "10.180.0.0/24", "b": "10.180.1.0/24"},
+        }
+        self.inventory = {"reserved": ["10.181.0.0/16"], "environments": {"dev": self.dev}}
+
+    def test_adjacent(self):
+        self.assertEqual(check_networks(self.inventory), [])
+
+    def test_invalid_cidrs(self):
+        for value in (False, 0, None, "172.25.0.0", "172.25.0.1/16", "::/0", "172.25.0.0/33"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.dev["service"] = value
+                check_networks(self.inventory)
+
+    def test_duplicate_network_keys(self):
+        for text in (
+            '{"environments": {"dev": {}, "dev": {}}}',
+            '{"subnets": {"a": "10.180.0.0/24", "a": "10.180.1.0/24"}}',
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "duplicate key"):
+                parse_inventory(text)
+
+    def test_duplicate_reservations(self):
+        self.inventory["reserved"] *= 2
+        with self.assertRaisesRegex(ValueError, "duplicate reserved"):
+            check_networks(self.inventory)
+
+    def test_no_kubernetes_network_required_for_ecs(self):
+        self.dev["eks"] = False
+        del self.dev["service"]
+        self.assertEqual(check_networks(self.inventory), [])
+
+    def test_eks_requires_service_network(self):
+        del self.dev["service"]
+        with self.assertRaises(KeyError):
+            check_networks(self.inventory)
+
+    def test_inconsistent_cluster_inventory(self):
+        self.dev["eks"] = False
+        with self.assertRaises(ValueError):
+            check_networks(self.inventory)
+
+    def test_nested_subnet(self):
+        self.dev["subnets"]["b"] = "10.180.0.128/25"
+        self.assertIn("dev subnet overlap: a, b", check_networks(self.inventory))
+
+    def test_outside(self):
+        self.dev["subnets"]["b"] = "10.179.0.0/24"
+        self.assertIn("dev.b must be inside its VPC", check_networks(self.inventory))
+
+    def test_reserved_overlap(self):
+        self.inventory["reserved"] = ["10.180.9.0/24"]
+        self.assertIn("dev.vpc overlaps a reserved network", check_networks(self.inventory))
+
+    def test_cross_environment_service(self):
+        self.inventory["environments"]["prod"] = {
+            "eks": True, "vpc": "172.25.0.0/17", "service": "172.26.0.0/16",
+            "subnets": {"a": "172.25.1.0/24"},
+        }
+        self.assertIn("allocation overlap: dev.service, prod.vpc", check_networks(self.inventory))
+
+    def test_incomplete(self):
+        self.inventory["reserved"] = []
+        with self.assertRaises(ValueError):
+            check_networks(self.inventory)
+
+
+class RepositoryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.write("CLAUDE.md", "@AGENTS.md")
+        self.write("AGENTS.md", "test")
+        for name in ["terraform", "harness", "commit"]:
+            self.write(f".agents/skills/{name}/SKILL.md", name)
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/skills").symlink_to("../.agents/skills")
+        self.stack = Path("env/dev/apnortheast2/farm-market/network")
+        self.patterns = [
+            "*.tf",
+            "../../../../../.terraform-version",
+            "../_common/provider.tf",
+            "../../../../../modules/aws/network/**/*.tf",
+        ]
+        self.write(".terraform-version", "1.17.3\n")
+        self.write_project()
+        self.write(
+            self.stack / "main.tf",
+            'module "vpc" { source = "../../../../../modules/aws/network" }',
+        )
+        self.write(self.stack / "backend.tf", """
+terraform {
+  backend "s3" {
+    bucket = "example"
+    key    = "dev/apnortheast2/farm-market/network/terraform.tfstate"
+  }
+}
+""")
+        self.write("modules/aws/network/main.tf", 'resource "aws_vpc" "default" {}')
+        self.write(self.stack.parent / "_common/provider.tf", "terraform {}")
+        (self.root / self.stack / "provider.tf").symlink_to("../_common/provider.tf")
+
+    def write_project(self, **overrides):
+        project = {
+            "dir": str(self.stack),
+            "terraform_version": "1.17.3",
+            "autoplan": {"when_modified": self.patterns},
+            **overrides,
+        }
+        self.write("atlantis.yaml", yaml.safe_dump({"projects": [project]}))
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def assert_issue(self, message):
+        issues = check_repo(self.root)
+        self.assertTrue(any(message in issue for issue in issues), issues)
+
+    def test_internal_provider_link(self):
+        self.assertEqual(check_repo(self.root), [])
+
+    def test_external_link(self):
+        (self.root / self.stack / "link.tf").symlink_to("../../../../../../outside.tf")
+        self.assert_issue("unexpected source link")
+
+    def test_missing_backend_without_consumers(self):
+        (self.root / self.stack / "backend.tf").unlink()
+        self.assertEqual(check_repo(self.root), [f"{self.stack}: missing S3 backend"])
+
+    def test_unregistered_backend_in_custom_file(self):
+        path = self.stack.parent / "other/state.tf"
+        backend = (self.root / self.stack / "backend.tf").read_text()
+        self.write(path, backend.replace("/network/", "/other/"))
+        self.assert_issue(f"{path}: missing Atlantis project")
+
+    def test_nondefault_workspace(self):
+        self.write_project(workspace="prod")
+        self.assert_issue("workspace")
+
+    def test_version_mismatch(self):
+        self.write_project(terraform_version="1.0.0")
+        self.assert_issue("terraform_version")
+
+    def test_disabled_autoplan(self):
+        self.write_project(autoplan={"enabled": False, "when_modified": self.patterns})
+        self.assert_issue("autoplan must be enabled")
+
+    def test_resource_and_state_boundaries(self):
+        self.write(self.stack / "extra.tf", 'resource "aws_vpc" "direct" {}')
+        self.write("modules/aws/network/data.tf", 'data "terraform_remote_state" "other" {}')
+        issues = check_repo(self.root)
+        self.assertTrue(any("resources belong" in x for x in issues))
+        self.assertTrue(any("read remote state" in x for x in issues))
+
+    def test_duplicate_state(self):
+        backend = (self.root / self.stack / "backend.tf").read_text()
+        self.write(self.stack.parent / "other/backend.tf", backend)
+        issues = check_repo(self.root)
+        self.assertTrue(any("duplicate state" in x for x in issues))
+        self.assertTrue(any("missing Atlantis project" in x for x in issues))
+
+    def test_missing_module_trigger(self):
+        self.patterns.remove("../../../../../modules/aws/network/**/*.tf")
+        self.write_project()
+        self.assert_issue("missing Atlantis trigger for modules/aws/network")

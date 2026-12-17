@@ -1,3 +1,10 @@
+# ECS 서비스
+
+클러스터와 태스크 정의, 서비스, 보안 그룹을 구성하고 CPU 경보에 따라 태스크 수를 늘리는 정책을 관리한다.
+
+- 같은 환경의 서브넷 ID와 ALB 대상 그룹 ARN 맵을 전달한다. 한 번의 모듈 호출에 포함된 모든 태스크 정의는 `ecs_task_role_arn`과 `ecs_task_exec_role_arn`을 공유한다.
+- 생성 후에는 `container_definitions`, `desired_count`, `load_balancer`의 변경을 무시한다. 이미지, 태스크 수, 트래픽 경로를 바꿀 때는 배포 도구와 오토 스케일링 설정도 확인한다.
+
 <!-- BEGIN_TF_DOCS -->
 ## Providers
 
