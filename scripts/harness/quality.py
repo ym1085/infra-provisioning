@@ -1,6 +1,10 @@
 """Enforce Terraform source conventions using HCL block locations."""
 
 import re
+from collections import defaultdict
+
+import hcl2
+from lark import Tree
 
 from scripts.harness.check import read_tf, terraform_paths
 
@@ -122,6 +126,27 @@ def block_errors(path, lines, config, list_inputs):
                 yield number, message
 
 
+def nesting_errors(tree, depth=0):
+    if tree.data in {"for_tuple_expr", "for_object_expr"}:
+        depth += 1
+        if depth > 2:
+            yield tree.meta.line, "3중 이상 for 표현식은 입력 구조를 단순화하거나 계산을 분리하세요."
+            return
+    for child in tree.children:
+        if isinstance(child, Tree):
+            yield from nesting_errors(child, depth)
+
+
+def resource_name_errors(resources):
+    for declarations_for_type in resources.values():
+        single = len(declarations_for_type) == 1
+        for path, line, name in declarations_for_type:
+            if single and name != "this":
+                yield f"{path}:{line}: 같은 타입의 선언이 하나이면 this를 사용하세요."
+            elif not single and name == "this":
+                yield f"{path}:{line}: 같은 타입의 선언이 여러 개이면 역할별로 이름을 정하세요."
+
+
 def check_quality(root):
     sources = set(terraform_paths(root))
     for base in ("environments", "modules"):
@@ -140,6 +165,7 @@ def check_quality(root):
             if str(spec.get("type", "")).startswith(("${list(", "${tuple("))
         }
 
+    resources = defaultdict(list)
     for relative in sorted(sources):
         path = root / relative
         if not path.is_file() or not path.resolve().is_relative_to(root):
@@ -152,6 +178,17 @@ def check_quality(root):
                 errors.append((1, "첫 줄에 설정의 용도를 한국어로 적으세요."))
         else:
             config = read_tf(path, with_meta=True)
+            for kind, provider_type, names, body in declarations(config):
+                if kind == "resource" and names:
+                    key = relative.parent, provider_type
+                    resources[key].append((relative, body["__start_line__"], names[0]))
+
+            # 세 번 미만이면 추가 구문 분석 없이 통과한다.
+            source = "\n".join(lines)
+            if len(re.findall(r"\bfor\b", source)) >= 3:
+                errors.extend(nesting_errors(hcl2.parses(source + "\n")))
             errors.extend(block_errors(relative, lines, config, list_inputs.get(relative.parent, set())))
         for number, message in errors:
             yield f"{relative}:{number}: {message}"
+
+    yield from resource_name_errors(resources)

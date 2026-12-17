@@ -59,7 +59,7 @@ run "add_an_independent_vpc" {
   }
 
   override_resource {
-    target          = module.network["analytics"].aws_vpc.main
+    target          = module.network["analytics"].aws_vpc.this
     override_during = plan
     values          = { id = "vpc-00000000000000002" }
   }

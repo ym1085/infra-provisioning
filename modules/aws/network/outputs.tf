@@ -1,11 +1,11 @@
 output "vpc_id" {
   description = "생성된 VPC ID"
-  value       = aws_vpc.main.id
+  value       = aws_vpc.this.id
 }
 
 output "vpc_cidr_block" {
   description = "VPC CIDR 블록"
-  value       = aws_vpc.main.cidr_block
+  value       = aws_vpc.this.cidr_block
 }
 
 output "public_subnet_ids_by_zone" {

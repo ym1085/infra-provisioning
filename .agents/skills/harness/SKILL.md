@@ -33,6 +33,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 - `modules/` 아래 모든 리소스와 data의 [네 줄 주석](../terraform/SKILL.md#주석과-설명)을 검사한다. 위아래 구분선, 한국어 용도, 선언 타입에 맞는 공식 문서 링크가 필수다.
 
 - `pre-commit run terraform-validate`는 Git 인덱스를 임시 경로에 복사해 [코드 품질](../../../scripts/harness/quality.py), [Terraform 검증](../../../scripts/harness/validate.py)을 실행한다. 포맷은 별도 훅에서 검사한다. 문서만 바뀌면 provider 초기화를 건너뛴다. 모듈이 바뀌면 직간접 호출자까지, CLI 버전이 바뀌거나 영향 범위를 특정할 수 없으면 전체를 검증한다. PR은 전체 검사와 모의 plan을 실행한다.
+- 같은 모듈의 모든 파일에 걸쳐 타입별 단일 선언은 `this`, 복수 선언은 역할명을 강제한다. HCL for 표현식은 두 단계까지만 허용한다. 하드코딩의 기술적 불가피성과 역할명의 의미는 리뷰에서 확인한다.
 - 리소스와 모듈의 수량 기반 `count`, 직접적인 `range` 및 목록 인덱스 반복 키, 리터럴로 빈 블록이나 한 블록만 만드는 `dynamic`을 검사한다. 계산식과 간접 참조의 키 안정성은 모의 plan과 리뷰로 확인한다.
 - 초기화는 backend를 끄고 실행한다. 루트의 잠금 파일은 읽기 전용이다. provider 설치나 검증에 실패하면 커밋을 중단한다.
 - 주석이 설계 의도를 설명하는지, 이름이 역할을 드러내는지, 모듈의 책임이 적절한지는 리뷰에서 확인한다.

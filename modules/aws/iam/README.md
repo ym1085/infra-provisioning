@@ -3,7 +3,7 @@
 역할을 생성하고 직접 정의한 정책이나 ARN으로 조회한 관리형 정책을 연결한다. EC2용 인스턴스 프로파일도 생성한다.
 
 - `iam_policy_attachment`의 `role_name`과 `policy_name`에는 역할과 정책 맵의 키를 넣는다. 사용자 정의 정책과 관리형 정책의 키가 겹치지 않도록 한다.
-- 역할의 신뢰 정책이나 연결 정책을 바꾸기 전에 해당 역할을 사용하는 EC2, ECS, CodeDeploy의 접근 범위가 어떻게 달라지는지 확인한다.
+- 역할의 신뢰 정책이나 연결 정책을 바꾸기 전에 해당 역할을 사용하는 EC2와 ECS의 접근 범위가 어떻게 달라지는지 확인한다.
 
 <!-- BEGIN_TF_DOCS -->
 ## Providers
@@ -16,10 +16,10 @@
 
 | Name | Type |
 | ---- | ---- |
-| [aws_iam_instance_profile.ec2_iam_instance_profile](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_instance_profile) | resource |
-| [aws_iam_policy.custom_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
-| [aws_iam_role.custom_role](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
-| [aws_iam_role_policy_attachment.role_policy_attachment](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
+| [aws_iam_instance_profile.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_instance_profile) | resource |
+| [aws_iam_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
+| [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy_attachment.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_iam_policy.managed_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy) | data source |
 
 ## Inputs

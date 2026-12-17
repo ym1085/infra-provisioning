@@ -91,7 +91,7 @@ class QualityTests(unittest.TestCase):
         self.assertFalse(self.errors('module "site" { for_each = toset(var.names) }'))
 
     def test_dynamic_blocks_depend_on_input(self):
-        source = 'resource "example" "node" {\n  dynamic "taint" {\n    for_each = [1]\n    content {}\n  }\n}'
+        source = 'resource "example" "this" {\n  dynamic "taint" {\n    for_each = [1]\n    content {}\n  }\n}'
         self.assertIn("dynamic", self.errors(source))
         header = self.header(
             "클러스터의 노드 그룹",
@@ -99,6 +99,28 @@ class QualityTests(unittest.TestCase):
         )
         valid = source.replace('"example"', '"aws_eks_node_group"').replace("[1]", "each.value.taints")
         self.assertFalse(self.errors(header + valid))
+
+    def test_resource_name_scope_is_the_module(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            first = root / "modules/aws/sample/main.tf"
+            first.parent.mkdir(parents=True)
+            header = self.header("VPC 생성", "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc")
+            first.write_text(header + 'resource "aws_vpc" "main" {}')
+            self.assertIn("this", " ".join(check_quality(root)))
+            first.write_text(header + 'resource "aws_vpc" "this" {}')
+            self.assertFalse(list(check_quality(root)))
+            second = first.with_name("private.tf")
+            second.write_text(header + 'resource "aws_vpc" "private" {}')
+            self.assertIn("역할", " ".join(check_quality(root)))
+            first.write_text(header + 'resource "aws_vpc" "public" {}')
+            self.assertFalse(list(check_quality(root)))
+
+    def test_nesting_depth_is_not_sibling_count(self):
+        nested = "locals { rules = [for app in var.apps : [for group in app : {for key in group : key => key}]] }"
+        self.assertIn("3중", self.errors(nested))
+        self.assertFalse(self.errors("locals { rules = [for app in var.apps : [for group in app : group]] }"))
+        self.assertFalse(self.errors("locals { rules = [[for k in var.a:k], [for k in var.b:k], [for k in var.c:k]] }"))
 
     def test_tfvars_heading(self):
         self.assertTrue(self.errors('env = "dev"', "terraform.tfvars"))

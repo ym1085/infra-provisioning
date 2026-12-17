@@ -59,9 +59,9 @@ run "preserve_defaults" {
 
   assert {
     condition = (
-      length(aws_eip.nat) == 0 &&
-      length(aws_nat_gateway.shared) == 0 &&
-      length(aws_route.private_default) == 0
+      length(aws_eip.this) == 0 &&
+      length(aws_nat_gateway.this) == 0 &&
+      length(aws_route.this) == 0
     )
     error_message = "기본 설정에서는 NAT와 탄력적 IP, 프라이빗 기본 경로를 생성하지 않아야 합니다."
   }
@@ -86,20 +86,20 @@ run "share_nat_and_separate_subnet_roles" {
 
   assert {
     condition = (
-      length(aws_eip.nat) == 1 &&
-      length(aws_nat_gateway.shared) == 1 &&
-      aws_nat_gateway.shared["shared"].allocation_id == aws_eip.nat["shared"].id &&
-      aws_nat_gateway.shared["shared"].subnet_id == aws_subnet.public_subnet["a"].id
+      length(aws_eip.this) == 1 &&
+      length(aws_nat_gateway.this) == 1 &&
+      aws_nat_gateway.this["shared"].allocation_id == aws_eip.this["shared"].id &&
+      aws_nat_gateway.this["shared"].subnet_id == aws_subnet.public_subnet["a"].id
     )
     error_message = "지정한 영역의 퍼블릭 서브넷에 탄력적 IP를 연결한 NAT 게이트웨이 하나가 필요합니다."
   }
 
   assert {
     condition = (
-      length(aws_route.private_default) == 1 &&
-      aws_route.private_default["shared"].destination_cidr_block == "0.0.0.0/0" &&
-      aws_route.private_default["shared"].nat_gateway_id == aws_nat_gateway.shared["shared"].id &&
-      aws_route.private_default["shared"].route_table_id == aws_route_table.private_route_table.id &&
+      length(aws_route.this) == 1 &&
+      aws_route.this["shared"].destination_cidr_block == "0.0.0.0/0" &&
+      aws_route.this["shared"].nat_gateway_id == aws_nat_gateway.this["shared"].id &&
+      aws_route.this["shared"].route_table_id == aws_route_table.private_route_table.id &&
       alltrue([
         for association in aws_route_table_association.private_route_table_association :
         association.route_table_id == aws_route_table.private_route_table.id
@@ -148,7 +148,7 @@ run "add_zone_before_existing_nat" {
       length(aws_subnet.private_subnet) == 3 &&
       aws_subnet.private_subnet["c"].tags.Name == "example-sub-pri-dev-02" &&
       aws_subnet.public_subnet["c"].cidr_block == "10.201.1.0/24" &&
-      aws_nat_gateway.shared["shared"].subnet_id == aws_subnet.public_subnet["c"].id &&
+      aws_nat_gateway.this["shared"].subnet_id == aws_subnet.public_subnet["c"].id &&
       aws_route_table_association.public_route_table_association["c"].subnet_id == output.public_subnet_ids_by_zone["c"] &&
       aws_route_table_association.private_route_table_association["b"].subnet_id == output.private_subnet_ids_by_zone["b"]
     )

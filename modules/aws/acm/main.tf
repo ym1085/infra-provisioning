@@ -46,7 +46,7 @@ resource "aws_acm_certificate" "import_certificate" {
 # ACM 도메인 소유권 검증용 CNAME 레코드
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record
 #---------------------------------------
-resource "aws_route53_record" "acm_validation_record" {
+resource "aws_route53_record" "this" {
   for_each = local.acm_validation_records
 
   name            = each.value.name
