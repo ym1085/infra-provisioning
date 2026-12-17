@@ -2,7 +2,7 @@
 
 `ec2_instance`에서 `create_yn`이 참인 항목의 인스턴스를 만들고 보안 그룹과 접근 규칙을 관리한다.
 
-- 인스턴스 입력은 `security_group_name`을 정의하지만 현재 리소스는 `security_group_key`를 참조한다. 두 필드의 불일치를 해결한 후 사용한다. 접근 규칙의 `security_group_key`는 해당 맵의 키를 가리킨다.
+- 인스턴스의 `security_group_name`은 `ec2_security_group`에 정의한 그룹 이름과 일치해야 한다. 접근 규칙의 `security_group_key`는 해당 맵의 키를 가리킨다.
 - `availability_zones` 순서에 맞춰 퍼블릭 및 프라이빗 서브넷 ID를 전달한다. SSH 키를 사용하면 `key_pair_name`에 기존 키 페어를 조회할 `ec2_key_pair` 맵의 키를 넣는다.
 - 인스턴스는 `ignore_changes = all`을 사용하므로 생성 후 AMI나 인스턴스 유형을 바꿔도 자동으로 반영되지 않는다. 인스턴스를 제거하기 전에 루트 볼륨의 `delete_on_termination`과 백업을 확인한다.
 
