@@ -125,3 +125,21 @@ class AtlantisTests(unittest.TestCase):
                     other = dict(project, workflow=workflow)
                     self.assertFalse(self.run_guards(other, "plan"))
                     self.assertFalse(self.run_guards(other, "apply"))
+
+    def test_farm_market_eks_only_reads_its_dev_network(self):
+        projects = {project["name"]: project for project in self.config["projects"]}
+        network = projects["farm-market-dev-network"]
+        eks = projects["farm-market-dev-compute-eks"]
+        self.assertEqual(eks["depends_on"], [network["name"]])
+        backend = read_tf(ROOT / network["dir"] / "backend.tf")["terraform"][0]["backend"][0]["s3"]
+        sources = read_tf(ROOT / eks["dir"] / "remote_state.tf")["data"]
+        self.assertEqual(len(sources), 1)
+        reference = sources[0]["terraform_remote_state"]["network"]
+        self.assertEqual(reference["backend"], "s3")
+        for key in ("bucket", "key", "region", "profile"):
+            self.assertEqual(reference["config"][key], backend[key])
+        for stack in (network, eks):
+            config = read_tf(ROOT / stack["dir"] / "backend.tf")["terraform"][0]["backend"][0]["s3"]
+            self.assertEqual(config["profile"], "farm-market-dev")
+            self.assertTrue(config["use_lockfile"])
+            self.assertTrue(config["encrypt"])

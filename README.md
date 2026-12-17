@@ -1,10 +1,14 @@
 # infra-provisioning
 
-개인 AWS 인프라를 Terraform으로 관리한다. [dev의 farm-market](env/dev/apnortheast2/farm-market)은 네트워크부터 구성한다. 기존 [stg의 commerce](env/stg/apnortheast2/commerce) 8개 스택과 state를 분리한다. 두 프로젝트의 PR 대상 브랜치는 `dev`다. Kubernetes 배포는 [kubernetes-gitops](https://github.com/ym1085/kubernetes-gitops)가 담당한다.
+개인 AWS 인프라를 Terraform으로 관리한다. [dev의 farm-market](env/dev/apnortheast2/farm-market)은 네트워크와 프라이빗 EKS를 관리한다. 기존 [stg의 commerce](env/stg/apnortheast2/commerce) 8개 스택과 state를 분리한다. 두 프로젝트의 PR 대상 브랜치는 `dev`다. Kubernetes 배포는 [kubernetes-gitops](https://github.com/ym1085/kubernetes-gitops)가 담당한다.
 
 ## 구조와 의존성
 
 루트는 `env/<환경>/<리전>/<프로젝트>/<스택>`에 둔다. 각 스택은 독립된 S3 state와 잠금을 사용한다.
+
+### farm-market dev
+
+[network](env/dev/apnortheast2/farm-market/network)에서 VPC와 서브넷을 만들고 [compute/eks](env/dev/apnortheast2/farm-market/compute/eks)에서 같은 환경의 network state를 읽는다. [최초 배포 순서](env/dev/apnortheast2/farm-market/README.md#최초-배포-준비)에 따라 네트워크 적용 후 EKS를 계획한다.
 
 ### commerce stg
 

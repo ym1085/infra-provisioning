@@ -23,3 +23,9 @@
 - `.terraform-version`, `terraform_version`과 `required_version`은 같은 버전을 지정한다. 현재 Terraform은 1.17.3이다. 기존 provider 버전은 각 스택의 `.terraform.lock.hcl`로 유지한다.
 - 기본 제공 `init -lockfile=readonly` 후 프로젝트 버전의 Terraform으로 루트와 모듈 포맷을 확인한다. `validate`를 통과하면 `plan -lock=true`를 실행한다. 적용 단계는 Atlantis에 저장한 plan을 사용한다.
 - [의존성 표](../README.md#구조와-의존성)에서 변경한 출력의 소비자를 확인한다. 생산자 적용 후 해당 소비자마다 다시 plan한다. 예를 들어 네트워크 변경은 `atlantis plan -p commerce-stg-network`로 검토하고, 반영 후 `elb`와 `compute/ec2`, `compute/ecs`의 plan을 다시 확인한다.
+
+## 개발 EKS 최초 배포
+
+네트워크 PR을 먼저 적용하고 병합한 후 EKS PR을 연다. [프로젝트 의존성](https://www.runatlantis.io/docs/repo-level-atlantis-yaml.html)의 `depends_on`은 적용 순서를 제한한다. 최초 plan 시점에 network state가 없으면 EKS plan은 실패한다. 두 스택이 같은 PR에 포함됐다면 네트워크를 먼저 적용하고 `atlantis plan -p farm-market-dev-compute-eks`를 다시 실행해 최신 출력이 반영된 plan을 확인한다.
+
+[개발 환경 준비 사항](../env/dev/apnortheast2/farm-market/README.md#최초-배포-준비)에 따라 프로필, 관리자 역할과 관리 호스트를 준비한다. 실제 계정 정보나 서버의 비밀값을 PR에 남기지 않는다.

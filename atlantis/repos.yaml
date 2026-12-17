@@ -61,7 +61,10 @@ workflows:
         - run: *check_pr
         - run: &check_farm_market |
             set -eu
-            test "$REPO_REL_DIR" = env/dev/apnortheast2/farm-market/network
+            case "$REPO_REL_DIR" in
+              env/dev/apnortheast2/farm-market/network|env/dev/apnortheast2/farm-market/compute/eks) ;;
+              *) exit 1 ;;
+            esac
         - run: *check_plan_user
         - *init
         - run: *validate

@@ -130,3 +130,17 @@ projects:
         - "../_common/cidrs.json"
         - "../../../../../.terraform-version"
         - "../../../../../modules/aws/network/**/*.tf"
+
+  - <<: *farm_market_dev
+    name: farm-market-dev-compute-eks
+    dir: env/dev/apnortheast2/farm-market/compute/eks
+    depends_on: [farm-market-dev-network]
+    autoplan:
+      enabled: true
+      when_modified:
+        - "*.tf"
+        - ".terraform.lock.hcl"
+        - "../../_common/provider.tf"
+        - "../../_common/cidrs.json"
+        - "../../../../../../.terraform-version"
+        - "../../../../../../modules/aws/compute/eks/**/*.tf"
