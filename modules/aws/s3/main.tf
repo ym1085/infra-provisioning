@@ -1,5 +1,7 @@
+#---------------------------------------
 # S3 버킷
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket
+#---------------------------------------
 resource "aws_s3_bucket" "s3" {
   for_each = var.s3_bucket
 
@@ -14,8 +16,10 @@ resource "aws_s3_bucket" "s3" {
   }
 }
 
+#---------------------------------------
 # S3 객체 버전 관리
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_versioning
+#---------------------------------------
 resource "aws_s3_bucket_versioning" "versioning" {
   for_each = var.s3_bucket
 
@@ -30,8 +34,10 @@ resource "aws_s3_bucket_versioning" "versioning" {
   }
 }
 
+#---------------------------------------
 # S3 객체 기본 암호화
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration
+#---------------------------------------
 resource "aws_s3_bucket_server_side_encryption_configuration" "server_side_encrypt" {
   for_each = var.s3_bucket
 
@@ -48,8 +54,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "server_side_encry
   }
 }
 
+#---------------------------------------
 # S3 버킷 공개 접근 차단
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_public_access_block
+#---------------------------------------
 resource "aws_s3_bucket_public_access_block" "public_access_block" {
   for_each = var.s3_bucket
 

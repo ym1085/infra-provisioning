@@ -1,5 +1,7 @@
+#---------------------------------------
 # ECS 태스크 보안 그룹
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group
+#---------------------------------------
 resource "aws_security_group" "ecs_security_group" {
   for_each = var.ecs_security_group
 
@@ -12,8 +14,10 @@ resource "aws_security_group" "ecs_security_group" {
   })
 }
 
+#---------------------------------------
 # ECS 태스크 인바운드 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule
+#---------------------------------------
 resource "aws_vpc_security_group_ingress_rule" "ecs_security_group_ingress_rule" {
   for_each = local.ecs_sg_ingress_all
 
@@ -26,8 +30,10 @@ resource "aws_vpc_security_group_ingress_rule" "ecs_security_group_ingress_rule"
   referenced_security_group_id = each.value.referenced_security_group_id
 }
 
+#---------------------------------------
 # ECS 태스크 아웃바운드 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule
+#---------------------------------------
 resource "aws_vpc_security_group_egress_rule" "ecs_security_group_egress_rule" {
   for_each = local.ecs_sg_egress_all
 
@@ -40,8 +46,10 @@ resource "aws_vpc_security_group_egress_rule" "ecs_security_group_egress_rule" {
   referenced_security_group_id = each.value.referenced_security_group_id
 }
 
+#---------------------------------------
 # ECS 서비스용 클러스터
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecs_cluster
+#---------------------------------------
 resource "aws_ecs_cluster" "ecs_cluster" {
   for_each = var.ecs_cluster
 
@@ -56,8 +64,10 @@ resource "aws_ecs_cluster" "ecs_cluster" {
   })
 }
 
+#---------------------------------------
 # ECS 컨테이너와 실행 역할을 지정하는 태스크 정의
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecs_task_definition
+#---------------------------------------
 resource "aws_ecs_task_definition" "ecs_task_definition" {
   for_each = var.ecs_task_definitions
 
@@ -99,8 +109,10 @@ resource "aws_ecs_task_definition" "ecs_task_definition" {
   })
 }
 
+#---------------------------------------
 # ECS 서비스와 로드 밸런서 연결
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecs_service
+#---------------------------------------
 resource "aws_ecs_service" "ecs_service" {
   for_each = var.ecs_service
 
@@ -146,8 +158,10 @@ resource "aws_ecs_service" "ecs_service" {
   })
 }
 
+#---------------------------------------
 # ECS 서비스의 태스크 수 조정 범위
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/appautoscaling_target
+#---------------------------------------
 resource "aws_appautoscaling_target" "ecs_target" {
   for_each = var.ecs_appautoscaling_target
 
@@ -162,8 +176,10 @@ resource "aws_appautoscaling_target" "ecs_target" {
   ]
 }
 
+#---------------------------------------
 # ECS 태스크 단계별 확장 정책
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/appautoscaling_policy
+#---------------------------------------
 resource "aws_appautoscaling_policy" "ecs_policy_scale_out" {
   for_each = var.ecs_appautoscaling_target_policy
 
@@ -190,8 +206,10 @@ resource "aws_appautoscaling_policy" "ecs_policy_scale_out" {
   }
 }
 
+#---------------------------------------
 # ECS 태스크 확장을 시작하는 CPU 사용률 경보
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudwatch_metric_alarm
+#---------------------------------------
 resource "aws_cloudwatch_metric_alarm" "ecs_cpu_scale_out_alert" {
   for_each = var.ecs_cpu_scale_out_alert
 

@@ -1,5 +1,7 @@
+#---------------------------------------
 # ECR 설정
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecr_repository
+#---------------------------------------
 resource "aws_ecr_repository" "ecr_repository" {
   for_each = var.ecr_repository
 

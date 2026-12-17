@@ -1,5 +1,7 @@
+#---------------------------------------
 # CodeDeploy Application 생성
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/codedeploy_app
+#---------------------------------------
 resource "aws_codedeploy_app" "codedeploy_app" {
   for_each = var.codedeploy_app
 
@@ -11,8 +13,10 @@ resource "aws_codedeploy_app" "codedeploy_app" {
   })
 }
 
+#---------------------------------------
 # CodeDeploy Application 배포 그룹 생성
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/codedeploy_deployment_group
+#---------------------------------------
 resource "aws_codedeploy_deployment_group" "codedeploy_deployment_group" {
   for_each = var.codedeploy_deployment_group
 
@@ -86,8 +90,10 @@ resource "aws_codedeploy_deployment_group" "codedeploy_deployment_group" {
   })
 }
 
+#---------------------------------------
 # CodeDeploy Application의 배포 구성 생성
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/codedeploy_deployment_config
+#---------------------------------------
 resource "aws_codedeploy_deployment_config" "codedeploy_deployment_config" {
   for_each = var.codedeploy_deployment_config
 

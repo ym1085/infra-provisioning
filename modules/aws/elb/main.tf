@@ -1,5 +1,7 @@
+#---------------------------------------
 # ALB 보안 그룹
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group
+#---------------------------------------
 resource "aws_security_group" "alb_security_group" {
   for_each = var.alb_security_group
 
@@ -12,8 +14,10 @@ resource "aws_security_group" "alb_security_group" {
   })
 }
 
+#---------------------------------------
 # ALB 인바운드 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule
+#---------------------------------------
 resource "aws_vpc_security_group_ingress_rule" "alb_ingress_rule" {
   for_each = local.alb_sg_ingress_all
 
@@ -26,8 +30,10 @@ resource "aws_vpc_security_group_ingress_rule" "alb_ingress_rule" {
   referenced_security_group_id = each.value.referenced_security_group_id
 }
 
+#---------------------------------------
 # ALB 아웃바운드 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule
+#---------------------------------------
 resource "aws_vpc_security_group_egress_rule" "alb_egress_rule" {
   for_each = local.alb_sg_egress_all
 
@@ -40,8 +46,10 @@ resource "aws_vpc_security_group_egress_rule" "alb_egress_rule" {
   referenced_security_group_id = each.value.referenced_security_group_id
 }
 
+#---------------------------------------
 # 애플리케이션 로드 밸런서
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb
+#---------------------------------------
 resource "aws_lb" "alb" {
   for_each = var.alb
 
@@ -64,8 +72,10 @@ resource "aws_lb" "alb" {
   }
 }
 
+#---------------------------------------
 # ALB 요청을 수신하는 리스너
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_listener
+#---------------------------------------
 resource "aws_lb_listener" "alb_listener" {
   for_each = var.alb_listener
 
@@ -104,8 +114,10 @@ resource "aws_lb_listener" "alb_listener" {
   }
 }
 
+#---------------------------------------
 # ALB 요청 라우팅 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_listener_rule
+#---------------------------------------
 resource "aws_lb_listener_rule" "alb_listener_rule" {
   for_each = var.alb_listener_rule
 
@@ -133,8 +145,10 @@ resource "aws_lb_listener_rule" "alb_listener_rule" {
   }
 }
 
+#---------------------------------------
 # ALB 요청을 전달할 대상 그룹
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb_target_group
+#---------------------------------------
 resource "aws_lb_target_group" "target_group" {
   for_each = var.target_group
 

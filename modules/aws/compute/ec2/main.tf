@@ -1,5 +1,7 @@
+#---------------------------------------
 # EC2 인스턴스 보안 그룹
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/security_group
+#---------------------------------------
 resource "aws_security_group" "ec2_security_group" {
   for_each = var.ec2_security_group
 
@@ -12,8 +14,10 @@ resource "aws_security_group" "ec2_security_group" {
   })
 }
 
+#---------------------------------------
 # EC2 보안그룹 Ingress 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_ingress_rule
+#---------------------------------------
 resource "aws_vpc_security_group_ingress_rule" "ec2_sg_ingress_rules" {
   for_each = local.ec2_sg_ingress_all
 
@@ -26,8 +30,10 @@ resource "aws_vpc_security_group_ingress_rule" "ec2_sg_ingress_rules" {
   referenced_security_group_id = each.value.referenced_security_group_id
 }
 
+#---------------------------------------
 # EC2 보안그룹 Egress 규칙
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc_security_group_egress_rule
+#---------------------------------------
 resource "aws_vpc_security_group_egress_rule" "ec2_sg_egress_rules" {
   for_each = local.ec2_sg_egress_all
 
@@ -40,8 +46,10 @@ resource "aws_vpc_security_group_egress_rule" "ec2_sg_egress_rules" {
   referenced_security_group_id = each.value.referenced_security_group_id
 }
 
+#---------------------------------------
 # EC2 인스턴스
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/instance
+#---------------------------------------
 resource "aws_instance" "ec2" {
   for_each = {
     for key, value in var.ec2_instance : key => value if value.create_yn
