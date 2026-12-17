@@ -2,7 +2,7 @@
 # 서브넷과 라우팅 테이블을 배치할 VPC
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/vpc
 #---------------------------------------
-resource "aws_vpc" "main" {
+resource "aws_vpc" "this" {
   cidr_block           = var.vpc_cidr
   enable_dns_hostnames = var.enable_dns_hostnames
   enable_dns_support   = var.enable_dns_support
@@ -19,7 +19,7 @@ resource "aws_vpc" "main" {
 resource "aws_subnet" "public_subnet" {
   for_each = var.subnets
 
-  vpc_id            = aws_vpc.main.id
+  vpc_id            = aws_vpc.this.id
   cidr_block        = each.value.public_cidr
   availability_zone = each.value.availability_zone
 
@@ -37,7 +37,7 @@ resource "aws_subnet" "public_subnet" {
 resource "aws_subnet" "private_subnet" {
   for_each = var.subnets
 
-  vpc_id            = aws_vpc.main.id
+  vpc_id            = aws_vpc.this.id
   cidr_block        = each.value.private_cidr
   availability_zone = each.value.availability_zone
 
@@ -50,8 +50,8 @@ resource "aws_subnet" "private_subnet" {
 # 인터넷 게이트웨이
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/internet_gateway
 #---------------------------------------
-resource "aws_internet_gateway" "igw" {
-  vpc_id = aws_vpc.main.id
+resource "aws_internet_gateway" "this" {
+  vpc_id = aws_vpc.this.id
 
   tags = merge(var.tags, {
     Name = "${var.project_name}-igw-${var.env}"
@@ -63,11 +63,11 @@ resource "aws_internet_gateway" "igw" {
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table
 #---------------------------------------
 resource "aws_route_table" "public_route_table" {
-  vpc_id = aws_vpc.main.id
+  vpc_id = aws_vpc.this.id
 
   route {
     cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.igw.id
+    gateway_id = aws_internet_gateway.this.id
   }
 
   tags = merge(var.tags, {
@@ -91,7 +91,7 @@ resource "aws_route_table_association" "public_route_table_association" {
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route_table
 #---------------------------------------
 resource "aws_route_table" "private_route_table" {
-  vpc_id = aws_vpc.main.id
+  vpc_id = aws_vpc.this.id
 
   tags = merge(var.tags, {
     Name = "${var.project_name}-rt-pri-${var.env}"
@@ -113,7 +113,7 @@ resource "aws_route_table_association" "private_route_table_association" {
 # 단일 NAT 게이트웨이의 탄력적 IP
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/eip
 #---------------------------------------
-resource "aws_eip" "nat" {
+resource "aws_eip" "this" {
   for_each = local.nat_gateways
 
   domain = "vpc"
@@ -127,25 +127,25 @@ resource "aws_eip" "nat" {
 # 지정한 가용 영역의 퍼블릭 서브넷에 배치하는 공유 NAT 게이트웨이
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/nat_gateway
 #---------------------------------------
-resource "aws_nat_gateway" "shared" {
+resource "aws_nat_gateway" "this" {
   for_each = local.nat_gateways
 
-  allocation_id = aws_eip.nat[each.key].id
+  allocation_id = aws_eip.this[each.key].id
   subnet_id     = aws_subnet.public_subnet[each.value].id
 
   tags = merge(var.tags, {
     Name = "${var.project_name}-nat-${var.env}"
   })
 
-  depends_on = [aws_internet_gateway.igw]
+  depends_on = [aws_internet_gateway.this]
 }
 
 #---------------------------------------
 # 모든 프라이빗 서브넷에서 NAT 게이트웨이를 사용하는 인터넷 기본 경로
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route
 #---------------------------------------
-resource "aws_route" "private_default" {
-  for_each = aws_nat_gateway.shared
+resource "aws_route" "this" {
+  for_each = aws_nat_gateway.this
 
   route_table_id         = aws_route_table.private_route_table.id
   destination_cidr_block = "0.0.0.0/0"

@@ -1,47 +1,17 @@
-# 프로젝트 기본 설정
-# 프로젝트 이름
-variable "project_name" {
-  description = "프로젝트 이름 설정"
-  type        = string
-}
-
-# AWS 리전
-variable "aws_region" {
-  description = "기존 호출과의 호환용 입력. 배포 리전은 AWS provider에서 지정한다."
-  type        = string
-  default     = null
-}
-
-# AWS 개발 환경
-variable "env" {
-  description = "AWS 개발 환경 설정"
-  type        = string
-}
-
-# S3 설정
 variable "s3_bucket" {
-  description = "생성하고자 하는 S3 버킷 정보 기재"
+  description = "버킷 키별 이름, 환경, 버전 관리와 암호화 설정"
   type = map(object({
-    bucket_name = string
-    bucket_versioning = object({
-      versioning_configuration = object({
-        status = string
-      })
-    })
-    server_side_encryption = object({
-      rule = object({
-        apply_server_side_encryption_by_default = object({
-          sse_algorithm = string
-        })
-      })
-    })
+    bucket_name          = string
+    env                  = string
+    versioning_status    = string
+    encryption_algorithm = string
+
     public_access_block = object({
       block_public_acls       = bool
       block_public_policy     = bool
       ignore_public_acls      = bool
       restrict_public_buckets = bool
     })
-    env = string
   }))
 }
 

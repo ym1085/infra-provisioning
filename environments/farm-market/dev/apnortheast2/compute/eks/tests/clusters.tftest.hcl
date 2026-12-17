@@ -34,7 +34,6 @@ variables {
 
   clusters = {
     main = {
-      primary            = true
       network_key        = "main"
       name               = "test-dev"
       kubernetes_version = "1.36"
@@ -61,7 +60,6 @@ run "independent_cluster_keys" {
     clusters = merge(var.clusters, {
       analytics = merge(var.clusters.main, {
         name              = "analytics-dev"
-        primary           = false
         network_key       = "analytics"
         service_ipv4_cidr = "172.28.0.0/16"
         node_groups = {
@@ -74,7 +72,7 @@ run "independent_cluster_keys" {
   assert {
     condition = (
       length(output.clusters) == 2 &&
-      output.cluster_name == "test-dev" &&
+      output.clusters.main.cluster_name == "test-dev" &&
       output.clusters.main.node_group_names.workers == "test-dev-workers" &&
       output.clusters.analytics.node_group_names.batch == "analytics-dev-batch"
     )
@@ -112,7 +110,6 @@ run "reject_duplicate_cluster_name" {
     clusters = merge(var.clusters, {
       duplicate = merge(var.clusters.main, {
         name              = upper(var.clusters.main.name)
-        primary           = false
         service_ipv4_cidr = "172.28.0.0/16"
       })
     })
