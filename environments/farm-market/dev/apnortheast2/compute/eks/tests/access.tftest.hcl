@@ -8,22 +8,8 @@ override_data {
 
   values = {
     outputs = {
-      networks = {
-        main = {
-          vpc_id = "vpc-00000000000000001"
-          private_subnet_ids_by_zone = {
-            a = "subnet-00000000000000001"
-            c = "subnet-00000000000000002"
-          }
-        }
-        analytics = {
-          vpc_id = "vpc-00000000000000002"
-          private_subnet_ids_by_zone = {
-            a = "subnet-00000000000000003"
-            c = "subnet-00000000000000004"
-          }
-        }
-      }
+      vpc_id             = "vpc-00000000000000001"
+      private_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002"]
     }
   }
 }

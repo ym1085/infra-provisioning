@@ -289,31 +289,27 @@ def keyed_map(value):
     )
 
 
-def network_inputs_valid(network):
-    required = {"vpc_cidr", "subnets"}
-    allowed = required | {"nat_gateway_zone"}
-    return required <= network.keys() <= allowed and keyed_map(network["subnets"])
-
-
-def subnet_pairs(label, network, issues):
-    subnets = {}
-    suffixes = set()
-    for zone, pair in network["subnets"].items():
-        if not re.fullmatch("[a-z]", zone) or pair.keys() != {"public_cidr", "private_cidr", "name_suffix"}:
-            issues.append(f"{label}: expected public and private subnets with a name_suffix for each zone")
-            continue
-        suffix = pair["name_suffix"]
-        if not isinstance(suffix, str) or not suffix.strip() or suffix in suffixes:
-            issues.append(f"{label}: subnet name suffixes must be nonempty and unique")
-        else:
-            suffixes.add(suffix)
-        subnets[f"public-{zone}"] = pair["public_cidr"]
-        subnets[f"private-{zone}"] = pair["private_cidr"]
-
-    zone = network.get("nat_gateway_zone")
-    if zone is not None and (not isinstance(zone, str) or zone not in network["subnets"]):
-        issues.append(f"{label}: unknown NAT gateway zone")
-    return subnets
+def network_inputs_valid(network, region):
+    required = {
+        "tags", "vpc_cidr", "enable_dns_support", "enable_dns_hostnames", "availability_zones",
+        "public_subnet_cidrs", "private_subnet_cidrs", "public_subnet_tags", "private_subnet_tags",
+        "nat_gateway_count",
+    }
+    if network.keys() != required or not isinstance(region, str):
+        return False
+    zones = network["availability_zones"]
+    return (
+        isinstance(zones, list) and bool(zones)
+        and all(isinstance(zone, str) and re.fullmatch(re.escape(region) + "[a-z]", zone) for zone in zones)
+        and len(set(zones)) == len(zones)
+        and all(isinstance(network[key], list) and len(network[key]) == len(zones)
+                for key in ("public_subnet_cidrs", "private_subnet_cidrs"))
+        and type(network["nat_gateway_count"]) is int and network["nat_gateway_count"] in (0, 1)
+        and all(isinstance(network[key], bool) for key in ("enable_dns_support", "enable_dns_hostnames"))
+        and (not network["enable_dns_hostnames"] or network["enable_dns_support"])
+        and all(isinstance(network[key], dict) and all(isinstance(v, str) for v in network[key].values())
+                for key in ("tags", "public_subnet_tags", "private_subnet_tags"))
+    )
 
 
 def taints_valid(taints):
@@ -348,13 +344,12 @@ def node_group_valid(group):
 
 
 def cluster_inputs_valid(cluster):
-    required = {"name", "network_key", "service_ipv4_cidr", "kubernetes_version", "node_groups"}
+    required = {"name", "service_ipv4_cidr", "kubernetes_version", "node_groups"}
     if cluster.keys() != required:
         return False
     groups = cluster["node_groups"]
     return (
         isinstance(cluster["name"], str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,54}", cluster["name"])
-        and isinstance(cluster["network_key"], str)
         and isinstance(cluster["kubernetes_version"], str) and re.fullmatch(r"1[.][0-9]+", cluster["kubernetes_version"])
         and keyed_map(groups)
         and all(len(f'{cluster["name"]}-{key}') <= 63 for key in groups)
@@ -383,24 +378,28 @@ def read_stack_inputs(root, stack, issues):
         issues.append(f"{stack}: common inputs must match project, environment and region")
 
     inputs = values["terraform.tfvars"]
-    key = "networks" if stack.name == "network" else "clusters"
-    valid = network_inputs_valid if key == "networks" else cluster_inputs_valid
+    if stack.name == "network":
+        if network_inputs_valid(inputs, region):
+            return inputs
+        issues.append(f"{stack}: unexpected or missing public stack inputs in network")
+        return {}
+
+    key = "clusters"
     entries = inputs.get(key)
-    if inputs.keys() != {key} or not keyed_map(entries) or not all(valid(item) for item in entries.values()):
+    if inputs.keys() != {key} or not keyed_map(entries) or not all(cluster_inputs_valid(item) for item in entries.values()):
         issues.append(f"{stack}: unexpected or missing public stack inputs in {key}")
         return {}
     return entries
 
 
-def cluster_services(eks_stack, clusters, vpcs, issues):
+def cluster_services(eks_stack, clusters, network, issues):
     services = {}
     names = set()
     for key, cluster in clusters.items():
         label = str(eks_stack / key)
-        network = vpcs.get(cluster["network_key"])
         if not network:
-            issues.append(f"{label}: unknown network_key")
-        elif len(network["subnets"]) < 2:
+            issues.append(f"{label}: missing network")
+        elif len(network["availability_zones"]) < 2:
             issues.append(f"{label}: EKS requires at least two zones")
         # IAM 역할 이름은 대소문자만 다른 두 클러스터를 구분하지 못한다.
         name = cluster["name"].lower()
@@ -425,17 +424,19 @@ def check_project_networks(root, projects, inventory):
     for region in sorted(regions):
         network_stack = region / "network"
         eks_stack = region / "compute/eks"
-        vpcs = read_stack_inputs(root, network_stack, issues) if network_stack in projects else {}
-        for key, network in vpcs.items():
-            label = str(network_stack / key)
-            subnets = subnet_pairs(label, network, issues)
-            if subnets:
-                networks[label] = {"vpc": network["vpc_cidr"], "subnets": subnets}
+        network = read_stack_inputs(root, network_stack, issues) if network_stack in projects else {}
+        if network:
+            subnets = {
+                f"{tier}-{zone}": cidr
+                for tier in ("public", "private")
+                for zone, cidr in zip(network["availability_zones"], network[f"{tier}_subnet_cidrs"], strict=True)
+            }
+            networks[str(network_stack)] = {"vpc": network["vpc_cidr"], "subnets": subnets}
 
         if eks_stack not in projects:
             continue
         clusters = read_stack_inputs(root, eks_stack, issues)
-        services.update(cluster_services(eks_stack, clusters, vpcs, issues))
+        services.update(cluster_services(eks_stack, clusters, network, issues))
 
     if inventory is not None:
         issues.extend(check_networks(inventory, networks=networks, services=services))

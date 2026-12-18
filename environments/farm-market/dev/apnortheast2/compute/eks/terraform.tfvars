@@ -3,7 +3,6 @@
 ########################################
 clusters = {
   main = {
-    network_key        = "main"
     name               = "farm-market-dev"
     kubernetes_version = "1.36"
     service_ipv4_cidr  = "172.24.0.0/16"

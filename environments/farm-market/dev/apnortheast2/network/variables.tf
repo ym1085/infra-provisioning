@@ -42,31 +42,96 @@ variable "aws_region" {
   }
 }
 
-# VPC와 가용 영역별 서브넷
-variable "networks" {
-  description = "VPC 키별 대역과 서브넷 쌍."
-  type = map(object({
-    vpc_cidr         = string
-    nat_gateway_zone = optional(string)
-    subnets = map(object({
-      public_cidr  = string
-      private_cidr = string
-      name_suffix  = string
-    }))
-  }))
-  nullable = false
+variable "tags" {
+  description = "프로젝트와 환경에 추가할 공통 태그"
+  type        = map(string)
+  nullable    = false
+}
+
+variable "vpc_cidr" {
+  description = "VPC IPv4 대역"
+  type        = string
+  nullable    = false
 
   validation {
-    condition     = length(var.networks) > 0
-    error_message = "네트워크를 하나 이상 지정하세요."
+    condition     = can(cidrnetmask(var.vpc_cidr))
+    error_message = "VPC IPv4 대역을 확인하세요."
   }
+}
+
+variable "enable_dns_support" {
+  description = "VPC DNS 조회 활성화 여부"
+  type        = bool
+  nullable    = false
+}
+
+variable "enable_dns_hostnames" {
+  description = "VPC DNS 호스트 이름 활성화 여부"
+  type        = bool
+  nullable    = false
 
   validation {
-    condition = alltrue([
-      for key, network in var.networks :
-      trimspace(key) != "" && can(cidrnetmask(network.vpc_cidr)) &&
-      alltrue([for zone in keys(network.subnets) : can(regex("^[a-z]$", zone))])
-    ])
-    error_message = "네트워크 이름, VPC IPv4 대역과 가용 영역 접미사(소문자 한 글자)를 확인하세요."
+    condition     = !var.enable_dns_hostnames || var.enable_dns_support
+    error_message = "호스트 이름을 사용하려면 DNS 조회를 활성화하세요."
+  }
+}
+
+variable "availability_zones" {
+  description = "서브넷을 배치할 가용 영역. 첫 영역에 공유 NAT를 배치한다."
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition = (
+      length(var.availability_zones) >= 2 &&
+      length(distinct(var.availability_zones)) == length(var.availability_zones) &&
+      alltrue([for zone in var.availability_zones : can(regex("^${var.aws_region}[a-z]$", zone))])
+    )
+    error_message = "현재 리전의 가용 영역을 중복 없이 두 곳 이상 지정하세요."
+  }
+}
+
+variable "public_subnet_cidrs" {
+  description = "퍼블릭 서브넷 IPv4 대역. 영역과 같은 순서로 지정한다."
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = length(var.public_subnet_cidrs) == length(var.availability_zones)
+    error_message = "퍼블릭 서브넷과 가용 영역의 수를 맞추세요."
+  }
+}
+
+variable "private_subnet_cidrs" {
+  description = "프라이빗 서브넷 IPv4 대역. 영역과 같은 순서로 지정한다."
+  type        = list(string)
+  nullable    = false
+
+  validation {
+    condition     = length(var.private_subnet_cidrs) == length(var.availability_zones)
+    error_message = "프라이빗 서브넷과 가용 영역의 수를 맞추세요."
+  }
+}
+
+variable "public_subnet_tags" {
+  description = "퍼블릭 서브넷 태그"
+  type        = map(string)
+  nullable    = false
+}
+
+variable "private_subnet_tags" {
+  description = "프라이빗 서브넷 태그"
+  type        = map(string)
+  nullable    = false
+}
+
+variable "nat_gateway_count" {
+  description = "공유 NAT 수. 0이면 프라이빗 인터넷 기본 경로를 생략한다."
+  type        = number
+  nullable    = false
+
+  validation {
+    condition     = contains([0, 1], var.nat_gateway_count)
+    error_message = "공유 NAT는 0개 또는 1개만 지정하세요."
   }
 }

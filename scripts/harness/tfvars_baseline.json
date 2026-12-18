@@ -1,10 +1,4 @@
 {
-  "environments/farm-market/dev/apnortheast2/network/terraform.tfvars": [
-    "networks",
-    "networks.main",
-    "networks.main.subnets.a",
-    "networks.main.subnets.c"
-  ],
   "environments/farm-market/dev/apnortheast2/compute/eks/terraform.tfvars": [
     "clusters.main"
   ]

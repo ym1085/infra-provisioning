@@ -1,5 +1,5 @@
 #---------------------------------------
-# network의 networks 출력에서 클러스터별 VPC와 프라이빗 서브넷을 선택한다.
+# network 출력에서 EKS에 필요한 VPC와 프라이빗 서브넷 ID를 읽는다.
 # Docs: https://developer.hashicorp.com/terraform/language/state/remote-state-data
 #---------------------------------------
 data "terraform_remote_state" "network" {
