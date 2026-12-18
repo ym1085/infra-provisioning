@@ -109,12 +109,13 @@ def validate_directory(directory, *, is_stack, run_tests):
 
 
 def validate(root, changes=None):
-    errors = list(check_quality(root))
+    # 로컬에서는 terraform-tfvars 훅이 변경된 입력을 먼저 검사한다. PR은 전체를 검사한다.
+    full_check = changes is None
+    errors = list(check_quality(root, include_tfvars=full_check))
     if errors:
         raise SystemExit("\n".join(errors))
 
     targets, stacks = validation_targets(root, changes)
-    full_check = changes is None
     if full_check:
         for base in ("environments", "modules"):
             terraform(root / base, "fmt", "-check", "-recursive", "-diff")

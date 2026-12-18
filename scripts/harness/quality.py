@@ -1,29 +1,33 @@
 """Enforce Terraform source conventions using HCL block locations."""
 
+import argparse
 import re
+import subprocess
 from collections import defaultdict
+from itertools import islice
+from pathlib import Path
 
 import hcl2
 from lark import Tree
 
 from scripts.harness.check import read_tf, terraform_paths
+from scripts.harness.tfvars import BORDER, IDENTIFIER, KOREAN, tfvars_errors
 
 
-IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
-KOREAN = re.compile("[가-힣]")
 REGISTRY = "https://registry.terraform.io/providers/hashicorp/aws/latest/docs"
 HEADER = "#---------------------------------------"
 REMOTE_DOCS = "https://developer.hashicorp.com/terraform/language/state/remote-state-data"
 DECLARATIONS = {"resource", "data", "module", "variable", "output", "locals"}
 
 
-def line_errors(lines):
+def line_errors(lines, *, section_borders=False):
+    allowed = {HEADER, BORDER} if section_borders else {HEADER}
     for number, line in enumerate(lines, 1):
         if "\t" in line:
             yield number, "탭 대신 공백을 사용하세요."
         if len(line) > 128 and not line.startswith("# Docs: https://"):
             yield number, "128자를 넘는 줄을 나누세요."
-        if line != HEADER and re.fullmatch(r"\s*#[-=#* ]{4,}", line):
+        if line not in allowed and re.fullmatch(r"\s*#[-=#* ]{4,}", line):
             yield number, "장식용 구분선 대신 짧은 제목을 쓰세요."
         if number > 1 and not line.strip() and not lines[number - 2].strip():
             yield number, "연속된 빈 줄을 한 줄로 줄이세요."
@@ -166,12 +170,13 @@ def resource_name_errors(resources):
                 yield f"{path}:{line}: 같은 타입의 선언이 여러 개이면 역할별로 이름을 정하세요."
 
 
-def quality_sources(root):
+def quality_sources(root, include_tfvars):
     sources = set(terraform_paths(root))
-    for base in ("environments", "modules"):
-        for path in (root / base).rglob("*.tfvars"):
-            if ".terraform" not in path.parts:
-                sources.add(path.relative_to(root))
+    if include_tfvars:
+        for base in ("environments", "modules"):
+            for path in (root / base).rglob("*.tfvars"):
+                if ".terraform" not in path.parts:
+                    sources.add(path.relative_to(root))
 
     # variables.tf를 먼저 검사해 다른 파일의 반복 키 검증에 입력 타입을 재사용한다.
     return sorted(sources, key=lambda path: (path.name != "variables.tf", path))
@@ -192,20 +197,24 @@ def expression_errors(lines):
         yield from nesting_errors(hcl2.parses(source + "\n"))
 
 
-def check_quality(root):
+def input_errors(relative, lines):
+    yield from line_errors(lines, section_borders=relative.name == "terraform.tfvars")
+    yield from tfvars_errors(relative, lines)
+
+
+def check_quality(root, *, include_tfvars=True):
     list_inputs = {}
     resources = defaultdict(list)
-    for relative in quality_sources(root):
+    for relative in quality_sources(root, include_tfvars):
         path = root / relative
         if not path.is_file() or not path.resolve().is_relative_to(root):
             yield f"{relative}: invalid source path"
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
-        errors = list(line_errors(lines))
         if path.suffix == ".tfvars":
-            if not lines or not lines[0].startswith("# ") or not KOREAN.search(lines[0]):
-                errors.append((1, "첫 줄에 설정의 용도를 한국어로 적으세요."))
+            errors = input_errors(relative, lines)
         else:
+            errors = list(line_errors(lines))
             config = read_tf(path, with_meta=True)
             if path.name == "variables.tf":
                 list_inputs[relative.parent] = list_input_names(config)
@@ -221,3 +230,25 @@ def check_quality(root):
             yield f"{relative}:{number}: {message}"
 
     yield from resource_name_errors(resources)
+
+
+def check_staged_tfvars(paths):
+    """Only the files passed by pre-commit, including partially staged edits."""
+    failed = False
+    for path in paths:
+        try:
+            source = subprocess.check_output(["git", "show", f":{path}"]).decode("utf-8")
+        except (subprocess.CalledProcessError, UnicodeError):
+            print(f"{path}: 스테이징한 UTF-8 입력을 읽을 수 없습니다.")
+            return 1
+        # 로컬 피드백은 파일당 세 건으로 제한한다. PR에서는 모든 오류를 표시한다.
+        for number, message in islice(input_errors(Path(path), source.splitlines()), 3):
+            print(f"{path}:{number}: {message}")
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--staged-tfvars", nargs="+", required=True)
+    raise SystemExit(check_staged_tfvars(parser.parse_args().staged_tfvars))
