@@ -21,6 +21,14 @@ repos:
             keypair/.*
           )$
 
+      - id: terraform-tfvars
+        name: Check staged Terraform input sections and keys
+        entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B -m scripts.harness.quality --staged-tfvars
+        language: system
+        require_serial: true
+        fail_fast: true
+        files: '^(environments|modules)/.*\.tfvars$'
+
       - id: terraform-fmt
         name: Check Terraform formatting
         entry: terraform fmt -check -diff
