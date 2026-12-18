@@ -51,7 +51,7 @@ run "reject_extra_cidr" {
   command = plan
 
   variables {
-    private_subnet_cidrs = ["10.76.16.0/20", "10.76.32.0/20", "10.76.48.0/20"]
+    private_subnet_cidrs = ["10.10.10.0/24", "10.10.11.0/24", "10.10.12.0/24"]
   }
 
   expect_failures = [var.private_subnet_cidrs]
