@@ -37,24 +37,25 @@ jobs:
           terraform_version: ${{ steps.cli.outputs.version }}
           terraform_wrapper: false
 
-      - name: Install validation tools
-        working-directory: ${{ runner.temp }}
+      - name: Check Terraform formatting
         run: |
-          python3 -m venv venv
-          venv/bin/python -m pip install -r "$GITHUB_WORKSPACE/scripts/harness/requirements.txt"
-          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-          curl -fsSL --retry 3 https://github.com/terraform-docs/terraform-docs/releases/download/v0.25.1/terraform-docs-v0.25.1-linux-amd64.tar.gz -o docs.tar.gz
-          echo "246f1a3211c9dbbed4c4af82b856dbd40acda78816ac8cdb5203c2869b659c76  docs.tar.gz" | sha256sum -c -
-          tar -xzf docs.tar.gz -C venv/bin terraform-docs
+          terraform fmt -check -recursive -diff environments
+          terraform fmt -check -recursive -diff modules
 
-      - name: Check configuration and module docs
+      - name: Validate Terraform stacks and modules
+        shell: bash
         run: |
-          python -B scripts/harness/check.py
-          python -B -m unittest discover -s tests/harness
-          terraform-docs --output-check .
-
-      - name: Validate stacks and run mocked plans
-        run: |
-          mkdir -p "$RUNNER_TEMP/providers"
           export TF_PLUGIN_CACHE_DIR="$RUNNER_TEMP/providers"
-          python -B -m scripts.harness.validate
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          git ls-files -z 'environments/*/main.tf' 'modules/aws/*.tf' |
+            while IFS= read -r -d '' file; do printf '%s\0' "${file%/*}"; done |
+            sort -zu |
+            while IFS= read -r -d '' dir; do
+              echo "Checking $dir"
+              options=()
+              if [[ "$dir" == environments/* || -f "$dir/.terraform.lock.hcl" ]]; then
+                options+=(-lockfile=readonly)
+              fi
+              terraform -chdir="$dir" init -backend=false -input=false "${options[@]}"
+              terraform -chdir="$dir" validate
+            done

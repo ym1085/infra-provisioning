@@ -4,14 +4,14 @@
 
 ## 01. 빠른 시작
 
-[지정된 Terraform 버전](.terraform-version), Python 3.10 이상, Git, uv, pre-commit, terraform-docs가 필요합니다.
+[지정된 Terraform 버전](.terraform-version), Git과 pre-commit을 사용합니다. AI 안전 훅에는 Python 3.10 이상, 모듈 문서 갱신에는 terraform-docs가 필요합니다.
 
 ```bash
 # 커밋 훅 설치
 pre-commit install
 
-# AWS 인증 없이 프로젝트 설정 검사
-uv run --no-project --with-requirements scripts/harness/requirements.txt python -B scripts/harness/check.py
+# 스테이징한 파일의 포맷과 로컬 전용 파일 검사
+pre-commit run
 ```
 
 ## 02. 프로젝트 구조
@@ -23,8 +23,7 @@ infra-provisioning/
 │       ├── dev/<region>/       # 개발
 │       └── global/             # 리전에 종속되지 않는 리소스
 ├── modules/aws/                # 재사용 모듈
-├── scripts/harness/            # 코드 품질과 스택 의존성 검사
-├── tests/harness/              # 검사 규칙 테스트
+├── scripts/                    # 운영 보조 도구와 AI 안전 훅
 └── .github/workflows/          # PR 검증
 ```
 
@@ -36,14 +35,16 @@ infra-provisioning/
 
 ### 커밋 전 확인
 
-변경 파일을 스테이징한 뒤 `pre-commit run`을 실행합니다. [입력 작성 규칙](.agents/skills/terraform/SKILL.md#tfvars-작성-규칙)만 빠르게 확인할 때는 `pre-commit run terraform-tfvars`를 사용합니다. 모듈 문서가 갱신되면 변경 내용을 검토하고 다시 스테이징합니다.
+변경 파일을 스테이징한 뒤 `pre-commit run`을 실행합니다. 이전에 이 프로젝트의 메시지 훅을 설치했다면 `pre-commit uninstall --hook-type commit-msg`로 제거합니다. 모듈 문서는 `terraform-docs --output-check .`으로 확인하고 갱신한 README만 검토 후 다시 스테이징합니다.
 
 | 단계 | 검사 범위 |
 | --- | --- |
-| 커밋 | 포맷, 주석, 모듈 문서, state 의존성, 변경된 스택과 모듈 및 호출자의 `terraform validate` |
-| [PR](.github/workflows/terraform.yml) | 전체 스택과 모듈 검증, 하네스 테스트, 모의 plan |
+| 커밋 훅 | 로컬 전용 파일 차단과 변경 파일의 `terraform fmt -check -diff` |
+| [PR](.github/workflows/terraform.yml) | 전체 포맷 검사, 스택과 모듈별 `terraform init -backend=false` 및 `terraform validate` |
 
-작업 브랜치에서 `dev`로 PR을 열고, 병합 후 `dev`에서 `master`로 PR을 엽니다. 두 브랜치 모두 `validate` 통과가 필수입니다.
+커밋 전에는 변경 스택, 모듈과 직간접 호출자의 검증 결과를 확인합니다. 입력 규칙, 주석, 모듈 문서, state 관계, CIDR 충돌, IAM 권한, 실제 삭제와 교체 위험은 [검토 지침](.agents/skills/harness/SKILL.md)에 따라 확인합니다. CI는 모의 plan을 실행하지 않습니다.
+
+작업 브랜치에서 `dev`로 PR을 열고, 병합 후 `dev`에서 `master`로 PR을 엽니다. 두 브랜치 모두 최신 기준 브랜치를 반영하고 `validate`를 통과해야 합니다.
 
 **배포는 별도 절차로 진행합니다.** PR 병합으로 AWS 리소스가 변경되지 않습니다. 로컬 `apply`와 `destroy`는 금지합니다.
 

@@ -89,6 +89,41 @@ run "private_cluster" {
   }
 }
 
+run "restrict_node_and_cni_permissions" {
+  command = plan
+
+  assert {
+    condition = (
+      toset(keys(aws_iam_role_policy_attachment.node)) == toset([
+        "AmazonEKSWorkerNodePolicy", "AmazonEC2ContainerRegistryPullOnly"
+      ]) &&
+      alltrue([
+        for name, binding in aws_iam_role_policy_attachment.node :
+        binding.role == aws_iam_role.node.name && binding.policy_arn == "arn:aws:iam::aws:policy/${name}"
+      ]) &&
+      aws_iam_role_policy_attachment.vpc_cni.role == aws_iam_role.vpc_cni.name &&
+      aws_iam_role_policy_attachment.vpc_cni.policy_arn == "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
+    )
+    error_message = "노드에는 노드 등록과 이미지 조회 정책만 부여하고 CNI 권한은 별도 역할에 연결해야 합니다."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role.vpc_cni.assume_role_policy).Statement == [{
+      Effect    = "Allow"
+      Principal = { Service = "pods.eks.amazonaws.com" }
+      Action    = ["sts:AssumeRole", "sts:TagSession"]
+      Condition = {
+        StringEquals = {
+          "aws:RequestTag/eks-cluster-arn"            = aws_eks_cluster.this.arn
+          "aws:RequestTag/kubernetes-namespace"       = "kube-system"
+          "aws:RequestTag/kubernetes-service-account" = "aws-node"
+        }
+      }
+    }]
+    error_message = "CNI 역할의 신뢰 정책은 지정한 클러스터의 kube-system 내 aws-node에 한정해야 합니다."
+  }
+}
+
 run "reject_repeated_subnet" {
   command = plan
 

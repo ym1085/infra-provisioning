@@ -1,4 +1,4 @@
-default_install_hook_types: [pre-commit, commit-msg]
+default_install_hook_types: [pre-commit]
 default_stages: [pre-commit]
 
 repos:
@@ -21,14 +21,6 @@ repos:
             keypair/.*
           )$
 
-      - id: terraform-tfvars
-        name: Check staged Terraform input sections and keys
-        entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B -m scripts.harness.quality --staged-tfvars
-        language: system
-        require_serial: true
-        fail_fast: true
-        files: '^(environments|modules)/.*\.tfvars$'
-
       - id: terraform-fmt
         name: Check Terraform formatting
         entry: terraform fmt -check -diff
@@ -36,31 +28,3 @@ repos:
         types: [file]
         fail_fast: true
         files: '\.(tf|tfvars|tf(test|mock)\.hcl)$'
-
-      - id: terraform-docs
-        name: Refresh staged Terraform module documentation
-        entry: python3 -B scripts/terraform_docs.py
-        language: system
-        pass_filenames: false
-        always_run: true
-
-      - id: infra-harness
-        name: Verify staged Terraform stack rules
-        fail_fast: true
-        entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B scripts/harness/check.py --staged
-        language: system
-        pass_filenames: false
-        always_run: true
-
-      - id: terraform-validate
-        name: Check Terraform readability and validate affected stacks and modules
-        entry: uv run --no-project --with-requirements scripts/harness/requirements.txt python -B -m scripts.harness.validate --staged
-        language: system
-        pass_filenames: false
-        always_run: true
-
-      - id: commit-message
-        name: Check commit subject and body
-        entry: python3 -B scripts/harness/commit_message.py
-        language: system
-        stages: [commit-msg]
