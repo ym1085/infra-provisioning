@@ -8,7 +8,7 @@ tags = {
 ########################################
 # VPC 설정
 ########################################
-vpc_cidr             = "10.76.0.0/16"
+vpc_cidr             = "10.10.0.0/16"
 enable_dns_support   = true
 enable_dns_hostnames = true
 
@@ -20,12 +20,12 @@ availability_zones = [
   "ap-northeast-2c"
 ]
 public_subnet_cidrs = [
-  "10.76.0.0/24",
-  "10.76.1.0/24"
+  "10.10.0.0/24",
+  "10.10.1.0/24"
 ]
 private_subnet_cidrs = [
-  "10.76.16.0/20",
-  "10.76.32.0/20"
+  "10.10.10.0/24",
+  "10.10.11.0/24"
 ]
 
 public_subnet_tags = {
