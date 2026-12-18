@@ -2,7 +2,7 @@ module "eks" {
   source   = "../../../../../../modules/aws/compute/eks"
   for_each = var.clusters
 
-  name               = each.value.name
+  name               = each.value.cluster_name
   kubernetes_version = each.value.kubernetes_version
   node_groups        = each.value.node_groups
   admin_role_arn     = var.dev_eks_admin_role_arn

@@ -344,15 +344,15 @@ def node_group_valid(group):
 
 
 def cluster_inputs_valid(cluster):
-    required = {"name", "service_ipv4_cidr", "kubernetes_version", "node_groups"}
+    required = {"cluster_name", "service_ipv4_cidr", "kubernetes_version", "node_groups"}
     if cluster.keys() != required:
         return False
     groups = cluster["node_groups"]
     return (
-        isinstance(cluster["name"], str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,54}", cluster["name"])
+        isinstance(cluster["cluster_name"], str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,54}", cluster["cluster_name"])
         and isinstance(cluster["kubernetes_version"], str) and re.fullmatch(r"1[.][0-9]+", cluster["kubernetes_version"])
         and keyed_map(groups)
-        and all(len(f'{cluster["name"]}-{key}') <= 63 for key in groups)
+        and all(len(f'{cluster["cluster_name"]}-{key}') <= 63 for key in groups)
         and all(node_group_valid(group) for group in groups.values())
     )
 
@@ -402,7 +402,7 @@ def cluster_services(eks_stack, clusters, network, issues):
         elif len(network["availability_zones"]) < 2:
             issues.append(f"{label}: EKS requires at least two zones")
         # IAM 역할 이름은 대소문자만 다른 두 클러스터를 구분하지 못한다.
-        name = cluster["name"].lower()
+        name = cluster["cluster_name"].lower()
         if name in names:
             issues.append(f"{label}: duplicate cluster name")
         names.add(name)

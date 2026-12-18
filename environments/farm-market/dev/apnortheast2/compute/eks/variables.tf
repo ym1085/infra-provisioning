@@ -46,7 +46,7 @@ variable "aws_region" {
 variable "clusters" {
   description = "클러스터 키별 관리형 노드 그룹."
   type = map(object({
-    name               = string
+    cluster_name       = string
     kubernetes_version = string
     service_ipv4_cidr  = string
     node_groups = map(object({
@@ -67,7 +67,7 @@ variable "clusters" {
   validation {
     condition = (
       length(var.clusters) > 0 &&
-      length(distinct([for cluster in var.clusters : lower(cluster.name)])) == length(var.clusters) &&
+      length(distinct([for cluster in var.clusters : lower(cluster.cluster_name)])) == length(var.clusters) &&
       length(distinct([for cluster in var.clusters : cluster.service_ipv4_cidr])) == length(var.clusters)
     )
     error_message = "IAM 역할 충돌을 막기 위해 이름은 대소문자를 무시하고 비교합니다. 이름과 서비스 대역은 중복할 수 없습니다."
