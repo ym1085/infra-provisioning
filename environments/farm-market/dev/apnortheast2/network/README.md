@@ -1,6 +1,8 @@
 # 개발 네트워크
 
-[설정](terraform.tfvars)의 `networks`에 VPC별 키를 추가한다. 각 VPC의 `subnets`는 가용 영역 접미사를 키로 사용한다. `nat_gateway_zone`에는 이 키 중 하나를 지정한다. NAT가 필요 없으면 생략한다.
+[설정](terraform.tfvars)에서 VPC 한 개와 가용 영역별 퍼블릭, 프라이빗 서브넷을 구성한다.
+세 목록의 같은 위치가 한 영역이다. 순서를 바꿀 때는 세 목록을 함께 옮긴다.
+공유 NAT는 첫 영역에 배치하므로 첫 영역을 바꾸면 NAT가 이동한다.
+`nat_gateway_count`가 0이면 NAT와 프라이빗 기본 경로가 없다.
 
-- `networks["main"].private_subnet_ids_by_zone["a"]`처럼 VPC와 영역 키로 서브넷을 선택한다.
-- 먼저 네트워크의 `networks` 출력을 준비하고 소비 스택에서 같은 키를 지정한다.
+[출력](outputs.tf)은 `vpc_id`, `public_subnet_ids`, `private_subnet_ids`다. 서브넷 ID는 가용 영역명 순으로 정렬한다.

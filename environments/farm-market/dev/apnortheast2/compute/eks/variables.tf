@@ -44,10 +44,9 @@ variable "aws_region" {
 
 # 클러스터와 노드 그룹
 variable "clusters" {
-  description = "클러스터 키별 네트워크 참조와 관리형 노드 그룹."
+  description = "클러스터 키별 관리형 노드 그룹."
   type = map(object({
-    network_key        = string
-    name               = string
+    cluster_name       = string
     kubernetes_version = string
     service_ipv4_cidr  = string
     node_groups = map(object({
@@ -68,7 +67,7 @@ variable "clusters" {
   validation {
     condition = (
       length(var.clusters) > 0 &&
-      length(distinct([for cluster in var.clusters : lower(cluster.name)])) == length(var.clusters) &&
+      length(distinct([for cluster in var.clusters : lower(cluster.cluster_name)])) == length(var.clusters) &&
       length(distinct([for cluster in var.clusters : cluster.service_ipv4_cidr])) == length(var.clusters)
     )
     error_message = "IAM 역할 충돌을 막기 위해 이름은 대소문자를 무시하고 비교합니다. 이름과 서비스 대역은 중복할 수 없습니다."
@@ -77,9 +76,9 @@ variable "clusters" {
   validation {
     condition = alltrue([
       for key, cluster in var.clusters :
-      can(regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$", key)) && contains(keys(local.networks), cluster.network_key)
+      can(regex("^[a-zA-Z0-9][a-zA-Z0-9_-]*$", key))
     ])
-    error_message = "클러스터 키 형식과 같은 환경의 network 출력에 network_key가 존재하는지 확인하세요."
+    error_message = "클러스터 키는 영숫자로 시작하고 영숫자, 밑줄, 하이픈만 허용합니다."
   }
 }
 

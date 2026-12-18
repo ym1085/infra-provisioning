@@ -46,6 +46,9 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 - 초기화는 backend를 끄고 실행한다. 루트의 잠금 파일은 읽기 전용이다. provider 설치나 검증에 실패하면 커밋을 중단한다.
 - 주석이 설계 의도를 설명하는지, 이름이 역할을 드러내는지, 모듈의 책임이 적절한지는 리뷰에서 확인한다.
 
+- `pre-commit run terraform-tfvars`는 변경한 입력만 인덱스에서 읽는다. [검사기](../../../scripts/harness/tfvars.py)가 [제목·간격·기능 구분·변수명·자원 키](../terraform/SKILL.md#tfvars-작성-규칙), 중복 키, 가용 영역과 서브넷 목록 길이를 검사한다. 로컬은 파일당 오류 세 건까지 표시하고 PR은 전체를 검사해 모두 표시한다. 역할의 의미와 조회 키의 출처는 리뷰에서 확인한다.
+- 클러스터와 노드 그룹을 포함한 모든 생성 입력에 같은 역할 키 검사를 적용한다. 파일별 예외를 추가하지 않는다. 주소를 개편할 때는 소비자와 테스트를 함께 변경한다.
+
 ## State 검증
 
 - Terraform 루트마다 S3 backend가 하나 있어야 한다. 기본 workspace만 허용한다. bucket과 key로 소유 스택을 찾고 중복을 차단한다. key는 환경/리전/프로젝트/스택/terraform.tfstate 형식을 유지한다. 환경이 다르거나 소유자를 찾지 못하면 실패한다.
@@ -72,8 +75,8 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 ```
 
 - `reserved`에는 기존 할당과 연결망을, `environments`에는 저장소에 아직 정의하지 않은 추가 후보만 담는다. 추가 후보가 없으면 `reserved`만 지정한다. 실제 비교 자료는 로컬에서만 관리하고 외부 프로젝트 파일, tfvars, state를 입력하지 않는다.
-- `networks`는 VPC별로, `subnets`는 가용 영역별로 키를 지정한다. 각 영역에 `public_cidr`와 `private_cidr`, 고유한 `name_suffix`를 지정한다. NAT를 추가한다면 `nat_gateway_zone`은 해당 VPC의 가용 영역 키와 일치해야 한다.
-- `clusters`의 각 `network_key`는 같은 프로젝트, 환경, 리전에서 가용 영역이 두 곳 이상인 VPC를 가리킨다. 여러 클러스터가 같은 VPC를 사용할 수 있으며 Service CIDR은 클러스터마다 다른 사설 대역(/12부터 /24까지)을 사용한다. `node_groups`는 클러스터별로 관리한다. 선택 입력인 `taints`는 키별로 `effect`와 선택 값인 `value`만 받는다.
+- network 스택은 VPC 한 개의 최상위 입력을 검사한다. 전체 가용 영역명의 리전과 고유성, 퍼블릭과 프라이빗 목록 길이, 공유 NAT 수(0 또는 1), DNS 설정과 태그 타입을 확인한다.
+- `clusters`는 같은 프로젝트, 환경, 리전에서 가용 영역이 두 곳 이상인 network의 VPC를 사용한다. 여러 클러스터가 같은 VPC를 사용할 수 있으며 Service CIDR은 클러스터마다 다른 사설 대역(/12부터 /24까지)을 사용한다. `node_groups`는 클러스터별로 관리한다. 선택 입력인 `taints`는 키별로 `effect`와 선택 값인 `value`만 받는다.
 - 입력과 출력은 같은 키를 사용한다. 미배포 구성에서 주소 이전 선언과 단건 호환 입력을 차단한다.
 - 외부 JSON의 환경별 `eks`에 사용 여부를 명시한다. `true`이면 `service`가 필수다. ECS나 EC2만 쓰는 환경은 `false`로 두고 `service`를 생략한다. VPC가 필요 없는 S3 단독 변경에는 네트워크 입력이 필요 없다.
 - 중복 JSON 키와 잘못된 IPv4 CIDR을 거부한다. 제공한 목록에서 VPC와 Service CIDR의 중첩, 기존 대역과 충돌, 서브넷의 포함 여부와 상호 중첩을 확인한다. `--networks`를 생략하면 외부 할당과의 중첩은 미검증이다. 실제 Terraform 입력과 대조하고 누락된 계정, 별도 Pod 대역, AZ별 용량은 직접 검토한다.

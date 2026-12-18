@@ -36,7 +36,7 @@ infra-provisioning/
 
 ### 커밋 전 확인
 
-변경 파일을 스테이징한 뒤 `pre-commit run`을 실행합니다. 모듈 문서가 갱신되면 변경 내용을 검토하고 다시 스테이징합니다.
+변경 파일을 스테이징한 뒤 `pre-commit run`을 실행합니다. [입력 작성 규칙](.agents/skills/terraform/SKILL.md#tfvars-작성-규칙)만 빠르게 확인할 때는 `pre-commit run terraform-tfvars`를 사용합니다. 모듈 문서가 갱신되면 변경 내용을 검토하고 다시 스테이징합니다.
 
 | 단계 | 검사 범위 |
 | --- | --- |

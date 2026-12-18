@@ -8,22 +8,8 @@ override_data {
 
   values = {
     outputs = {
-      networks = {
-        main = {
-          vpc_id = "vpc-00000000000000001"
-          private_subnet_ids_by_zone = {
-            a = "subnet-00000000000000001"
-            c = "subnet-00000000000000002"
-          }
-        }
-        analytics = {
-          vpc_id = "vpc-00000000000000002"
-          private_subnet_ids_by_zone = {
-            a = "subnet-00000000000000003"
-            c = "subnet-00000000000000004"
-          }
-        }
-      }
+      vpc_id             = "vpc-00000000000000001"
+      private_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002"]
     }
   }
 }
@@ -38,8 +24,8 @@ run "use_dev_network" {
 
   assert {
     condition = (
-      output.clusters.main.cluster_name == "farm-market-dev" &&
-      output.clusters["main"].node_group_names["workers"] == "farm-market-dev-workers"
+      output.clusters.shared.cluster_name == "farm-market-dev" &&
+      output.clusters["shared"].node_group_names["general-purpose"] == "farm-market-dev-general-purpose"
     )
     error_message = "개발 전용 클러스터 이름이 필요합니다."
   }

@@ -1,8 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.harness.quality import check_quality
+from scripts.harness.quality import check_quality, check_staged_tfvars, input_errors
 from scripts.harness.validate import affected_targets, relevant_changes
 
 
@@ -134,9 +135,112 @@ class QualityTests(unittest.TestCase):
         self.assertFalse(self.errors("locals { rules = [for app in var.apps : [for group in app : group]] }"))
         self.assertFalse(self.errors("locals { rules = [[for k in var.a:k], [for k in var.b:k], [for k in var.c:k]] }"))
 
-    def test_tfvars_heading(self):
-        self.assertTrue(self.errors('env = "dev"', "terraform.tfvars"))
-        self.assertFalse(self.errors('# 배포 환경\nenv = "dev"', "terraform.tfvars"))
+    def section(self, title, body):
+        border = "#" * 40
+        return f"{border}\n# {title}\n{border}\n{body}"
+
+    def test_tfvars_heading_depends_on_file(self):
+        simple = '# 배포 환경\nenv = "dev"'
+        self.assertFalse(self.errors(simple, "common.auto.tfvars"))
+        self.assertTrue(self.errors('env = "dev"', "common.auto.tfvars"))
+        section = self.section("배포 환경", 'env = "dev"')
+        self.assertFalse(self.errors(section, "terraform.tfvars"))
+        self.assertTrue(self.errors(self.section("설정", "locals {}")))
+        for source in (
+            simple,
+            section[1:],
+            section.replace("배포 환경", "Environment"),
+            section.replace("env =", "badName ="),
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(self.errors(source, "terraform.tfvars"))
+
+    def test_tfvars_blank_line_between_sections(self):
+        vpc = self.section("VPC 설정", "enable_dns_support = true")
+        for gap in ("\n", "\n\n"):
+            subnets = self.section("서브넷 설정", f"availability_zones = []{gap}public_subnet_cidrs = []")
+            rules = self.section(
+                "보안 그룹 규칙 설정",
+                f"security_group_rules = {{\n  api_ingress = {{}}{gap}  api_egress = {{}}\n}}",
+            )
+            self.assertFalse(self.errors("\n\n".join((vpc, subnets, rules)), "terraform.tfvars"))
+        nat = self.section("NAT Gateway 설정", "nat_gateway_count = 1")
+        for gap in ("\n", "\n\n\n"):
+            self.assertTrue(self.errors(vpc + gap + nat, "terraform.tfvars"))
+
+    def test_tfvars_separate_functions_and_leading_tags(self):
+        sections = [
+            ("공통 태그 설정", 'tags = { main = "default", a = "1" }'),
+            ("VPC 설정", "enable_dns_support = true"),
+            ("서브넷 설정", "availability_zones = []"),
+            ("NAT Gateway 설정", "nat_gateway_count = 1"),
+            ("보안 그룹 설정\n# 공용 그룹만 둔다.\n# 규칙은 별도로 관리한다.", "security_groups = {}"),
+            ("보안 그룹 규칙 설정", "security_group_rules = {}"),
+        ]
+        blocks = [self.section(title, body) for title, body in sections]
+        self.assertFalse(self.errors("\n\n".join(blocks), "terraform.tfvars"))
+        self.assertTrue(self.errors(blocks[1] + "\n\n" + blocks[0], "terraform.tfvars"))
+        for (title, body), (_, other) in zip(sections, sections[1:]):
+            with self.subTest(title=title):
+                self.assertTrue(self.errors(self.section(title, body + "\n" + other), "terraform.tfvars"))
+
+    def test_tfvars_role_keys_in_nested_maps(self):
+        body = 'clusters = { shared = { node_groups = { "api-workers" = { name = "main" } } } }'
+        source = self.section("클러스터 설정", body)
+        self.assertFalse(self.errors(source, "terraform.tfvars"))
+        for key in ("main", '"default"', "item", "a", '"12"'):
+            for original in ("shared", '"api-workers"'):
+                with self.subTest(key=key, original=original):
+                    self.assertTrue(self.errors(source.replace(original, key), "terraform.tfvars"))
+
+    def test_tfvars_invalid_hcl_does_not_echo_values(self):
+        source = self.section("배포 환경", 'env = "unprinted-input" ]')
+        errors = self.errors(source, "terraform.tfvars")
+        self.assertTrue(errors)
+        self.assertNotIn("unprinted-input", errors)
+
+    def test_tfvars_subnet_lists(self):
+        zones = 'availability_zones = ["ap-northeast-2a", "ap-northeast-2c"]'
+        subnets = 'public_subnet_cidrs = ["10.200.1.0/24", "10.200.2.0/24"]'
+        block = self.section("서브넷 설정", zones + "\n" + subnets)
+        self.assertFalse(self.errors(block, "terraform.tfvars"))
+        for invalid in (
+            block.replace("ap-northeast-2a", "a"),
+            block.replace("2c", "2a"),
+            block.replace(', "10.200.2.0/24"', ""),
+            block + "\n" + zones,
+            block + "\n\n" + self.section("VPC 설정", "enable_dns_support = true"),
+        ):
+            with self.subTest(source=invalid):
+                self.assertTrue(self.errors(invalid, "terraform.tfvars"))
+
+    def test_tfvars_reject_legacy_keys_and_duplicate_objects(self):
+        path = Path("environments/farm-market/dev/apnortheast2/compute/eks/terraform.tfvars")
+        source = self.section("클러스터 설정", "clusters = { main = {} }")
+        self.assertIn("자원 맵 키", list(input_errors(path, source.splitlines()))[0][1])
+        self.assertTrue(list(input_errors(Path("terraform.tfvars"), source.splitlines())))
+        nested = source.replace("main = {}", "shared = { node_groups = { main = {} } }")
+        self.assertTrue(list(input_errors(path, nested.splitlines())))
+        wrapper = self.section("VPC 설정", "networks = { shared = {} }")
+        self.assertTrue(self.errors(wrapper, "terraform.tfvars"))
+        duplicate = self.section("그룹 설정", 'groups = { shared = {}, "shared" = {} }')
+        self.assertTrue(self.errors(duplicate, "terraform.tfvars"))
+
+    @patch("builtins.print")
+    @patch("scripts.harness.quality.subprocess.check_output")
+    def test_staged_tfvars_checks_only_index_and_reports_key_line(self, read, report):
+        path = "environments/sample/terraform.tfvars"
+        read.return_value = self.section("서비스 설정", 'services = {\n  main = { name = "unprinted" }\n}').encode()
+        self.assertEqual(check_staged_tfvars([path]), 1)
+        read.assert_called_once_with(["git", "show", f":{path}"])
+        report.assert_called_once()
+        self.assertIn(f"{path}:5:", report.call_args.args[0])
+        self.assertNotIn("unprinted", report.call_args.args[0])
+        report.reset_mock()
+        read.return_value = self.section("서비스 설정", "services = { a = {}, b = {}, c = {}, d = {} }").encode()
+        self.assertEqual(check_staged_tfvars([path]), 1)
+        self.assertEqual(report.call_count, 3)
+        self.assertEqual(len(list(input_errors(Path(path), read.return_value.decode().splitlines()))), 4)
 
 
 class ScopeTests(unittest.TestCase):

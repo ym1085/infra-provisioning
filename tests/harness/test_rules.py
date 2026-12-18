@@ -106,19 +106,22 @@ class RepositoryTests(unittest.TestCase):
         self.eks = self.stack.parent / "compute/eks"
         self.network = {
             "vpc_cidr": "10.200.0.0/16",
-            "nat_gateway_zone": "a",
-            "subnets": {
-                "a": {"public_cidr": "10.200.1.0/24", "private_cidr": "10.200.16.0/20", "name_suffix": "01"},
-                "c": {"public_cidr": "10.200.2.0/24", "private_cidr": "10.200.32.0/20", "name_suffix": "02"},
-            },
+            "availability_zones": ["ap-northeast-2a", "ap-northeast-2c"],
+            "public_subnet_cidrs": ["10.200.1.0/24", "10.200.2.0/24"],
+            "private_subnet_cidrs": ["10.200.16.0/20", "10.200.32.0/20"],
+            "nat_gateway_count": 1,
+            "enable_dns_support": True,
+            "enable_dns_hostnames": True,
+            "tags": {},
+            "public_subnet_tags": {},
+            "private_subnet_tags": {},
         }
         self.cluster = {
-            "network_key": "main",
-            "name": "sample-dev",
+            "cluster_name": "sample-dev",
             "kubernetes_version": "1.36",
             "service_ipv4_cidr": "172.24.0.0/16",
             "node_groups": {
-                "workers": {
+                "general-purpose": {
                     "instance_types": ["t3.medium"],
                     "capacity_type": "ON_DEMAND",
                     "ami_type": "AL2023_x86_64_STANDARD",
@@ -128,8 +131,7 @@ class RepositoryTests(unittest.TestCase):
                 },
             },
         }
-        self.networks = {"main": self.network}
-        self.clusters = {"main": self.cluster}
+        self.clusters = {"shared": self.cluster}
         self.write_inputs()
         self.write(
             self.stack / "main.tf",
@@ -154,7 +156,7 @@ terraform {
     def write_inputs(self):
         for stack in (self.stack, self.eks):
             self.write(stack / "common.auto.tfvars", 'project_name = "sample"\nenv = "dev"\naws_region = "ap-northeast-2"')
-        self.write(self.cidrs, f"networks = {json.dumps(self.networks)}")
+        self.write(self.cidrs, "\n".join(f"{k} = {json.dumps(v)}" for k, v in self.network.items()))
         self.write(self.eks / "terraform.tfvars", f"clusters = {json.dumps(self.clusters)}")
         self.write(self.eks / "main.tf", "locals {}")
         self.write(self.eks / "backend.tf", """
@@ -245,77 +247,65 @@ terraform {
                 self.assertTrue(any("reserved network" in issue for issue in issues))
 
     def test_each_zone_needs_both_subnets(self):
-        del self.network["subnets"]["c"]["private_cidr"]
+        self.network["private_subnet_cidrs"].pop()
         self.write_inputs()
-        self.assert_issue("public and private subnets")
+        self.assert_issue("unexpected or missing public stack inputs in network")
 
     def test_eks_needs_two_distinct_zones(self):
-        del self.network["subnets"]["c"]
+        for key in ("availability_zones", "public_subnet_cidrs", "private_subnet_cidrs"):
+            self.network[key].pop()
         self.write_inputs()
         self.assert_issue("EKS requires at least two")
 
     def test_two_clusters_can_share_a_network(self):
-        self.clusters["extra"] = dict(self.cluster, name="extra", service_ipv4_cidr="172.25.0.0/16")
-        self.cluster["node_groups"]["batch"] = deepcopy(self.cluster["node_groups"]["workers"])
+        self.clusters["extra"] = dict(self.cluster, cluster_name="extra", service_ipv4_cidr="172.25.0.0/16")
+        self.cluster["node_groups"]["batch"] = deepcopy(self.cluster["node_groups"]["general-purpose"])
         self.write_inputs()
         self.assertEqual(check_repo(self.root), [])
         self.assertTrue(check_repo(self.root, {"reserved": ["172.25.128.0/17"]}))
 
-    def test_multiple_networks_and_clusters(self):
-        self.networks["extra"] = {
-            "vpc_cidr": "10.210.0.0/16",
-            "subnets": {
-                "a": {"public_cidr": "10.210.0.0/24", "private_cidr": "10.210.16.0/20", "name_suffix": "01"},
-                "b": {"public_cidr": "10.210.1.0/24", "private_cidr": "10.210.32.0/20", "name_suffix": "02"},
-            },
-        }
-        self.clusters["worker"] = dict(
-            self.cluster, name="worker", network_key="extra", service_ipv4_cidr="172.25.0.0/16"
-        )
+    def test_reject_duplicate_subnet_range(self):
+        self.network["public_subnet_cidrs"][1] = self.network["public_subnet_cidrs"][0]
         self.write_inputs()
-        self.assertEqual(check_repo(self.root), [])
-        self.cluster["service_ipv4_cidr"] = "10.210.0.0/17"
-        self.write_inputs()
-        self.assert_issue("allocation overlap")
+        self.assert_issue("subnet overlap")
 
     def test_reject_duplicate_cluster_service_range(self):
-        self.clusters["overlap"] = dict(self.cluster, name="overlap", service_ipv4_cidr="172.24.0.0/17")
+        self.clusters["overlap"] = dict(self.cluster, cluster_name="overlap", service_ipv4_cidr="172.24.0.0/17")
         self.write_inputs()
         self.assert_issue("allocation overlap")
 
-    def test_reject_duplicate_vpc_range(self):
-        self.networks["overlap"] = dict(self.network)
-        self.write_inputs()
-        self.assert_issue("allocation overlap")
+    def test_reject_invalid_network_inputs(self):
+        for key, value in (
+            ("nat_gateway_count", 2),
+            ("availability_zones", ["ap-northeast-2a", "ap-northeast-2a"]),
+            ("availability_zones", ["ap-northeast-2a", "us-east-1a"]),
+            ("enable_dns_support", False),
+        ):
+            with self.subTest(key=key, value=value):
+                original = self.network[key]
+                self.network[key] = value
+                self.write_inputs()
+                self.assert_issue("unexpected or missing public stack inputs in network")
+                self.network[key] = original
 
-    def test_reject_unknown_network_key(self):
+    def test_reject_obsolete_network_key(self):
         self.cluster["network_key"] = "missing"
         self.write_inputs()
-        self.assert_issue("unknown network_key")
-
-    def test_reject_invalid_nat_zone(self):
-        self.network["nat_gateway_zone"] = "z"
-        self.write_inputs()
-        self.assert_issue("unknown NAT gateway zone")
-
-    def test_reject_duplicate_subnet_names(self):
-        self.network["subnets"]["c"]["name_suffix"] = "01"
-        self.write_inputs()
-        self.assert_issue("suffixes must be nonempty and unique")
+        self.assert_issue("unexpected or missing public stack inputs in clusters")
 
     def test_reject_mismatched_region(self):
         self.write(self.stack / "common.auto.tfvars", 'project_name = "sample"\nenv = "dev"\naws_region = "us-east-1"')
         self.assert_issue("common inputs must match")
 
     def test_reject_secret_keys_in_nested_inputs(self):
-        for target in (self.network, self.cluster, self.cluster["node_groups"]["workers"]):
+        for target in (self.network, self.cluster, self.cluster["node_groups"]["general-purpose"]):
             target["password"] = "example"
             self.write_inputs()
             self.assert_issue("unexpected or missing public stack inputs")
             del target["password"]
 
     def test_reject_invalid_node_group_capacity(self):
-        self.cluster["node_groups"]["workers"]["desired_size"] = 3
+        self.cluster["node_groups"]["general-purpose"]["desired_size"] = 3
         self.write_inputs()
         self.assert_issue("unexpected or missing public stack inputs")
 
@@ -335,18 +325,18 @@ terraform {
 
     def test_reject_case_insensitive_iam_name_collision(self):
         self.clusters["other"] = dict(
-            self.cluster, name=self.cluster["name"].upper(), service_ipv4_cidr="172.26.0.0/16"
+            self.cluster, cluster_name=self.cluster["cluster_name"].upper(), service_ipv4_cidr="172.26.0.0/16"
         )
         self.write_inputs()
         self.assert_issue("duplicate cluster name")
 
     def test_reject_zero_workers_for_coredns(self):
-        self.cluster["node_groups"]["workers"].update(min_size=0, desired_size=0)
+        self.cluster["node_groups"]["general-purpose"].update(min_size=0, desired_size=0)
         self.write_inputs()
         self.assert_issue("CoreDNS")
 
     def test_optional_taints(self):
-        group = self.cluster["node_groups"]["workers"]
+        group = self.cluster["node_groups"]["general-purpose"]
         for taints in (
             {},
             {"example.test/batch": {"effect": "NO_SCHEDULE"}},
@@ -360,13 +350,13 @@ terraform {
     def test_reject_invalid_taints(self):
         for taint in ({"effect": "UNKNOWN"}, {}, {"effect": "NO_EXECUTE", "password": "example"}):
             with self.subTest(taint=taint):
-                self.cluster["node_groups"]["workers"]["taints"] = {"group": taint}
+                self.cluster["node_groups"]["general-purpose"]["taints"] = {"group": taint}
                 self.write_inputs()
                 self.assert_issue("unexpected or missing public stack inputs")
 
     def test_reject_too_long_node_group_name(self):
-        self.cluster["name"] = "a" * 55
+        self.cluster["cluster_name"] = "a" * 55
         groups = self.cluster["node_groups"]
-        groups["long-group"] = groups.pop("workers")
+        groups["long-group"] = groups.pop("general-purpose")
         self.write_inputs()
         self.assert_issue("unexpected or missing public stack inputs")

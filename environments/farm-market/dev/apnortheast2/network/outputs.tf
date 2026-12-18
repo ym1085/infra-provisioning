@@ -1,10 +1,14 @@
-output "networks" {
-  description = "네트워크 키별 VPC ID 및 가용 영역 키별 퍼블릭, 프라이빗 서브넷 ID"
-  value = {
-    for key, network in module.network : key => {
-      vpc_id                     = network.vpc_id
-      public_subnet_ids_by_zone  = network.public_subnet_ids_by_zone
-      private_subnet_ids_by_zone = network.private_subnet_ids_by_zone
-    }
-  }
+output "vpc_id" {
+  description = "생성된 VPC ID"
+  value       = module.network.vpc_id
+}
+
+output "public_subnet_ids" {
+  description = "가용 영역명 순서의 퍼블릭 서브넷 ID"
+  value       = module.network.public_subnet_ids
+}
+
+output "private_subnet_ids" {
+  description = "가용 영역명 순서의 프라이빗 서브넷 ID"
+  value       = module.network.private_subnet_ids
 }

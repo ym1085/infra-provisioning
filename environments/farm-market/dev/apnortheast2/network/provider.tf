@@ -14,11 +14,3 @@ provider "aws" {
   profile             = "${var.project_name}-${var.env}"
   allowed_account_ids = [var.dev_aws_account_id]
 }
-
-locals {
-  tags = {
-    Project     = var.project_name
-    Environment = var.env
-    ManagedBy   = "Terraform"
-  }
-}

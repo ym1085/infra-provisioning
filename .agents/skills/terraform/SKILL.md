@@ -47,6 +47,30 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 - 태그 지원 자원은 `tags = merge(var.tags, { Name = ... })`를 사용한다. 이름은 프로젝트, 환경, 용도를 입력으로 조합한다. IAM 정책은 `aws_iam_policy_document` 또는 `jsonencode`로 작성하고 대상과 작업, 신뢰 조건을 서비스 범위로 제한한다.
 - [.terraform-version](../../../.terraform-version), GitHub Actions에서 읽은 버전과 루트의 `required_version`을 일치시킨다. CLI 버전을 변경할 때도 기존 provider lock 파일을 보존한다. 실제 계정 정보나 비밀값은 예제, 테스트, 출력에 포함하지 않는다.
 
+### tfvars 작성 규칙
+
+- `common.auto.tfvars`는 첫 줄에 한국어 용도를 적고 프로젝트, 환경, 리전만 둔다.
+- `terraform.tfvars`는 첫 줄부터 한국어 제목 위아래에 `#` 40개를 둔다. 제목 아래에 적용 범위나 주의사항을 주석으로 덧붙일 수 있다. 섹션 사이는 한 줄 비운다. 같은 기능의 목록과 맵 항목은 붙여 써도 된다.
+- 공통 `tags`가 있으면 첫 섹션에 단독으로 둔다. 네트워크는 VPC, 서브넷, NAT Gateway, 보안 그룹, 보안 그룹 규칙 순으로 필요한 기능만 나눈다. 생성 입력은 최상위 `snake_case` 변수로 선언하고 스택 전체를 `network`나 `networks.main`으로 감싸지 않는다.
+- 독립 자원은 `api-alb-sg`처럼 역할을 키로 쓴다. `security_groups`와 `security_group_rules`를 분리하고 규칙은 `api_ingress_https_443`처럼 대상·방향·용도를 드러낸다. `main`, `default`, `item`, 한 글자와 순번은 새 자원 키로 쓰지 않는다. 조회와 원격 출력은 원본 키를 유지한다.
+- `availability_zones`는 전체 영역명을 사용한다. `public_subnet_cidrs`, `private_subnet_cidrs`와 길이와 순서를 맞춘다. 영역 중복을 거부하고 전체 영역명을 반복 키로 쓴다.
+
+```hcl
+########################################
+# VPC 설정
+########################################
+vpc_cidr             = "10.200.0.0/16"
+enable_dns_support   = true
+enable_dns_hostnames = true
+
+########################################
+# 서브넷 설정
+########################################
+availability_zones   = ["ap-northeast-2a", "ap-northeast-2c"]
+public_subnet_cidrs  = ["10.200.1.0/24", "10.200.2.0/24"]
+private_subnet_cidrs = ["10.200.16.0/20", "10.200.32.0/20"]
+```
+
 ### 하드코딩 금지
 
 - 프로젝트, 환경, 리전, 프로필, CIDR, 인스턴스 유형, 노드 수와 서비스별 옵션은 스택 입력으로 관리한다. 재사용 모듈의 기본값이나 locals에 특정 환경 값을 숨기지 않는다.
@@ -104,7 +128,7 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 ### 주석과 설명
 
 - 커밋과 PR에서 Terraform 선언과 지역 변수 이름의 snake_case, 변수 타입, 변수와 출력의 한국어 설명을 검사한다. 변수는 `variables.tf`, 출력은 `outputs.tf`에 둔다.
-- .tf와 .tfvars는 한 줄 128자 이내로 작성한다. 문서 링크는 예외다. 탭, 연속된 빈 줄과 리소스 주석 형식 이외의 장식은 금지한다. 최상위 선언 사이를 한 줄 띄우고 tfvars 첫 줄에 용도를 한국어로 적는다.
+- .tf와 .tfvars는 문서 링크를 제외하고 한 줄 128자 이내로 쓴다. 탭과 연속된 빈 줄을 금지한다. .tf의 최상위 블록 사이에는 빈 줄을 하나 둔다. 구분선은 선언 주석과 [tfvars 제목](#tfvars-작성-규칙)에만 사용한다.
 
 - `modules/` 아래 모든 리소스와 data 블록 바로 위에 아래 네 줄을 붙인다. 용도는 한국어로 한 줄에 적는다. AWS 공식 링크는 리소스에 `resources`, 조회에 `data-sources`를 사용하며 타입에서 `aws_`를 뺀 이름으로 끝낸다.
 
