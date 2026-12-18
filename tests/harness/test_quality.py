@@ -214,12 +214,12 @@ class QualityTests(unittest.TestCase):
             with self.subTest(source=invalid):
                 self.assertTrue(self.errors(invalid, "terraform.tfvars"))
 
-    def test_tfvars_baseline_is_limited_to_exact_path_and_key(self):
+    def test_tfvars_reject_legacy_keys_and_duplicate_objects(self):
         path = Path("environments/farm-market/dev/apnortheast2/compute/eks/terraform.tfvars")
         source = self.section("클러스터 설정", "clusters = { main = {} }")
-        self.assertFalse(list(input_errors(path, source.splitlines())))
+        self.assertIn("자원 맵 키", list(input_errors(path, source.splitlines()))[0][1])
         self.assertTrue(list(input_errors(Path("terraform.tfvars"), source.splitlines())))
-        nested = source.replace("main = {}", "main = { node_groups = { main = {} } }")
+        nested = source.replace("main = {}", "shared = { node_groups = { main = {} } }")
         self.assertTrue(list(input_errors(path, nested.splitlines())))
         wrapper = self.section("VPC 설정", "networks = { shared = {} }")
         self.assertTrue(self.errors(wrapper, "terraform.tfvars"))

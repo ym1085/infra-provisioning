@@ -117,11 +117,11 @@ class RepositoryTests(unittest.TestCase):
             "private_subnet_tags": {},
         }
         self.cluster = {
-            "name": "sample-dev",
+            "cluster_name": "sample-dev",
             "kubernetes_version": "1.36",
             "service_ipv4_cidr": "172.24.0.0/16",
             "node_groups": {
-                "workers": {
+                "general-purpose": {
                     "instance_types": ["t3.medium"],
                     "capacity_type": "ON_DEMAND",
                     "ami_type": "AL2023_x86_64_STANDARD",
@@ -131,7 +131,7 @@ class RepositoryTests(unittest.TestCase):
                 },
             },
         }
-        self.clusters = {"main": self.cluster}
+        self.clusters = {"shared": self.cluster}
         self.write_inputs()
         self.write(
             self.stack / "main.tf",
@@ -258,8 +258,8 @@ terraform {
         self.assert_issue("EKS requires at least two")
 
     def test_two_clusters_can_share_a_network(self):
-        self.clusters["extra"] = dict(self.cluster, name="extra", service_ipv4_cidr="172.25.0.0/16")
-        self.cluster["node_groups"]["batch"] = deepcopy(self.cluster["node_groups"]["workers"])
+        self.clusters["extra"] = dict(self.cluster, cluster_name="extra", service_ipv4_cidr="172.25.0.0/16")
+        self.cluster["node_groups"]["batch"] = deepcopy(self.cluster["node_groups"]["general-purpose"])
         self.write_inputs()
         self.assertEqual(check_repo(self.root), [])
         self.assertTrue(check_repo(self.root, {"reserved": ["172.25.128.0/17"]}))
@@ -270,7 +270,7 @@ terraform {
         self.assert_issue("subnet overlap")
 
     def test_reject_duplicate_cluster_service_range(self):
-        self.clusters["overlap"] = dict(self.cluster, name="overlap", service_ipv4_cidr="172.24.0.0/17")
+        self.clusters["overlap"] = dict(self.cluster, cluster_name="overlap", service_ipv4_cidr="172.24.0.0/17")
         self.write_inputs()
         self.assert_issue("allocation overlap")
 
@@ -298,14 +298,14 @@ terraform {
         self.assert_issue("common inputs must match")
 
     def test_reject_secret_keys_in_nested_inputs(self):
-        for target in (self.network, self.cluster, self.cluster["node_groups"]["workers"]):
+        for target in (self.network, self.cluster, self.cluster["node_groups"]["general-purpose"]):
             target["password"] = "example"
             self.write_inputs()
             self.assert_issue("unexpected or missing public stack inputs")
             del target["password"]
 
     def test_reject_invalid_node_group_capacity(self):
-        self.cluster["node_groups"]["workers"]["desired_size"] = 3
+        self.cluster["node_groups"]["general-purpose"]["desired_size"] = 3
         self.write_inputs()
         self.assert_issue("unexpected or missing public stack inputs")
 
@@ -325,18 +325,18 @@ terraform {
 
     def test_reject_case_insensitive_iam_name_collision(self):
         self.clusters["other"] = dict(
-            self.cluster, name=self.cluster["name"].upper(), service_ipv4_cidr="172.26.0.0/16"
+            self.cluster, cluster_name=self.cluster["cluster_name"].upper(), service_ipv4_cidr="172.26.0.0/16"
         )
         self.write_inputs()
         self.assert_issue("duplicate cluster name")
 
     def test_reject_zero_workers_for_coredns(self):
-        self.cluster["node_groups"]["workers"].update(min_size=0, desired_size=0)
+        self.cluster["node_groups"]["general-purpose"].update(min_size=0, desired_size=0)
         self.write_inputs()
         self.assert_issue("CoreDNS")
 
     def test_optional_taints(self):
-        group = self.cluster["node_groups"]["workers"]
+        group = self.cluster["node_groups"]["general-purpose"]
         for taints in (
             {},
             {"example.test/batch": {"effect": "NO_SCHEDULE"}},
@@ -350,13 +350,13 @@ terraform {
     def test_reject_invalid_taints(self):
         for taint in ({"effect": "UNKNOWN"}, {}, {"effect": "NO_EXECUTE", "password": "example"}):
             with self.subTest(taint=taint):
-                self.cluster["node_groups"]["workers"]["taints"] = {"group": taint}
+                self.cluster["node_groups"]["general-purpose"]["taints"] = {"group": taint}
                 self.write_inputs()
                 self.assert_issue("unexpected or missing public stack inputs")
 
     def test_reject_too_long_node_group_name(self):
-        self.cluster["name"] = "a" * 55
+        self.cluster["cluster_name"] = "a" * 55
         groups = self.cluster["node_groups"]
-        groups["long-group"] = groups.pop("workers")
+        groups["long-group"] = groups.pop("general-purpose")
         self.write_inputs()
         self.assert_issue("unexpected or missing public stack inputs")

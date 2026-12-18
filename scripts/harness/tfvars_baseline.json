@@ -1,5 +1,0 @@
-{
-  "environments/farm-market/dev/apnortheast2/compute/eks/terraform.tfvars": [
-    "clusters.main"
-  ]
-}

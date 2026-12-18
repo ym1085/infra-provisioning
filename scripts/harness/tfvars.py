@@ -1,8 +1,6 @@
 """Check stack input sections without printing variable values."""
 
-import json
 import re
-from pathlib import Path
 
 import hcl2
 from lark import Tree
@@ -24,9 +22,6 @@ SECTIONS = {
     "보안 그룹": {"security_groups"},
     "보안 그룹 규칙": {"security_group_rules"},
 }
-
-# 기존 for_each 주소는 스택 개편 시 함께 변경한다. 파일이나 하위 키 전체를 제외하지 않는다.
-BASELINE = json.loads(Path(__file__).with_name("tfvars_baseline.json").read_text(encoding="utf-8"))
 
 
 def heading_errors(lines, previous, start, borders):
@@ -73,7 +68,7 @@ def layout_errors(lines, attributes):
         yield previous + 1, "설정이 없는 구분선을 제거하세요."
 
 
-def role_errors(source, node, path, allowed):
+def role_errors(source, node):
     # 실제 객체를 값으로 갖는 키만 검사한다. 태그 이름과 문자열 값은 건드리지 않는다.
     if node.data != "expr_term" or not isinstance(node.children[0], Tree):
         return
@@ -89,11 +84,10 @@ def role_errors(source, node, path, allowed):
         if name in keys:
             yield key.line, "같은 객체에 중복된 키가 있습니다."
         keys.add(name)
-        child = f"{path}.{name}"
         value = item.children[-1]
-        if PLACEHOLDER.fullmatch(name) and child not in allowed and any(value.find_data("object")):
+        if PLACEHOLDER.fullmatch(name) and any(value.find_data("object")):
             yield key.line, "자원 맵 키는 main, default, item, 한 글자, 순번 대신 역할명으로 작성하세요."
-        yield from role_errors(source, value, child, allowed)
+        yield from role_errors(source, value)
 
 
 def subnet_errors(tree, positions):
@@ -135,7 +129,6 @@ def tfvars_errors(relative, lines):
             yield 1, "첫 줄에 공통 설정의 용도를 한국어로 적으세요."
     else:
         yield from layout_errors(lines, attributes)
-    allowed = BASELINE.get(relative.as_posix(), ())
     positions = {}
     for name, attr in attributes:
         number = attr.meta.line
@@ -145,8 +138,8 @@ def tfvars_errors(relative, lines):
         positions[name] = number
         if not IDENTIFIER.fullmatch(name) or PLACEHOLDER.fullmatch(name):
             yield number, "최상위 변수는 용도가 드러나는 snake_case로 작성하세요."
-        if name in {"network", "networks"} and name not in allowed:
+        if name in {"network", "networks"}:
             yield number, "네트워크 설정은 기능별 최상위 변수로 나누세요."
-        yield from role_errors(source, attr.children[-1], name, allowed)
+        yield from role_errors(source, attr.children[-1])
     if "availability_zones" in positions:
         yield from subnet_errors(tree, positions)

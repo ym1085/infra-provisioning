@@ -19,13 +19,13 @@ variables {
   dev_eks_admin_role_arn = "arn:aws:iam::000000000000:role/test-operator"
 
   clusters = {
-    main = {
-      name               = "test-dev"
+    shared = {
+      cluster_name       = "test-dev"
       kubernetes_version = "1.36"
       service_ipv4_cidr  = "172.25.0.0/16"
 
       node_groups = {
-        workers = {
+        general-purpose = {
           instance_types = ["t3.medium"]
           capacity_type  = "ON_DEMAND"
           ami_type       = "AL2023_x86_64_STANDARD"
@@ -43,11 +43,11 @@ run "independent_cluster_keys" {
 
   variables {
     clusters = merge(var.clusters, {
-      analytics = merge(var.clusters.main, {
-        name              = "analytics-dev"
+      analytics = merge(var.clusters.shared, {
+        cluster_name      = "analytics-dev"
         service_ipv4_cidr = "172.28.0.0/16"
         node_groups = {
-          batch = var.clusters.main.node_groups.workers
+          batch = var.clusters.shared.node_groups.general-purpose
         }
       })
     })
@@ -56,22 +56,22 @@ run "independent_cluster_keys" {
   assert {
     condition = (
       length(output.clusters) == 2 &&
-      output.clusters.main.cluster_name == "test-dev" &&
-      output.clusters.main.node_group_names.workers == "test-dev-workers" &&
+      output.clusters.shared.cluster_name == "test-dev" &&
+      output.clusters.shared.node_group_names.general-purpose == "test-dev-general-purpose" &&
       output.clusters.analytics.node_group_names.batch == "analytics-dev-batch"
     )
     error_message = "두 번째 클러스터에 별도의 노드 그룹을 지정해도 기존 키는 유지해야 합니다."
   }
 }
 
-run "keep_main_without_analytics" {
+run "keep_shared_without_analytics" {
   command = plan
 
   assert {
     condition = (
-      keys(output.clusters) == ["main"] &&
-      output.clusters.main.cluster_name == run.independent_cluster_keys.clusters.main.cluster_name &&
-      output.clusters.main.node_group_names == run.independent_cluster_keys.clusters.main.node_group_names
+      keys(output.clusters) == ["shared"] &&
+      output.clusters.shared.cluster_name == run.independent_cluster_keys.clusters.shared.cluster_name &&
+      output.clusters.shared.node_group_names == run.independent_cluster_keys.clusters.shared.node_group_names
     )
     error_message = "추가 클러스터를 제외해도 기존 클러스터와 노드 그룹의 키와 이름은 유지해야 합니다."
   }
@@ -82,8 +82,8 @@ run "reject_duplicate_cluster_name" {
 
   variables {
     clusters = merge(var.clusters, {
-      duplicate = merge(var.clusters.main, {
-        name              = upper(var.clusters.main.name)
+      duplicate = merge(var.clusters.shared, {
+        cluster_name      = upper(var.clusters.shared.cluster_name)
         service_ipv4_cidr = "172.28.0.0/16"
       })
     })

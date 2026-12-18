@@ -47,7 +47,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 - 주석이 설계 의도를 설명하는지, 이름이 역할을 드러내는지, 모듈의 책임이 적절한지는 리뷰에서 확인한다.
 
 - `pre-commit run terraform-tfvars`는 변경한 입력만 인덱스에서 읽는다. [검사기](../../../scripts/harness/tfvars.py)가 [제목·간격·기능 구분·변수명·자원 키](../terraform/SKILL.md#tfvars-작성-규칙), 중복 키, 가용 영역과 서브넷 목록 길이를 검사한다. 로컬은 파일당 오류 세 건까지 표시하고 PR은 전체를 검사해 모두 표시한다. 역할의 의미와 조회 키의 출처는 리뷰에서 확인한다.
-- 기존 주소는 [파일별 키 목록](../../../scripts/harness/tfvars_baseline.json)에 명시한 경로만 유지한다. 새 예외를 추가하지 않는다. 주소를 개편할 때 해당 항목도 삭제한다.
+- 클러스터와 노드 그룹을 포함한 모든 생성 입력에 같은 역할 키 검사를 적용한다. 파일별 예외를 추가하지 않는다. 주소를 개편할 때는 소비자와 테스트를 함께 변경한다.
 
 ## State 검증
 
