@@ -18,13 +18,22 @@ def terraform(directory, *args):
     subprocess.run(["terraform", *args], cwd=directory, check=True)
 
 
+def is_mocked_plan(config):
+    # 별칭이 있는 모의 공급자는 기본 AWS 공급자를 대체하지 않는다.
+    default_mock = any(
+        "aws" in block and "alias" not in block["aws"]
+        for block in config.get("mock_provider", [])
+    )
+    if not default_mock or config.get("provider"):
+        return False
+    runs = [run for group in config.get("run", []) for run in group.values()]
+    return bool(runs) and all(run.get("command") == "${plan}" for run in runs)
+
+
 def mocked_tests(directory):
     for path in sorted((directory / "tests").glob("*.tftest.hcl")):
         config = read_tf(path)
-        runs = [run for group in config.get("run", []) for run in group.values()]
-        if not config.get("mock_provider") or not runs or any(
-            run.get("command") != "${plan}" for run in runs
-        ):
+        if not is_mocked_plan(config):
             raise ValueError(f"Only mocked plan tests are allowed in CI: {path}")
         yield f"-filter=tests/{path.name}"
 
@@ -81,29 +90,38 @@ def affected_targets(root, targets, files, changes):
     return selected
 
 
+def validation_targets(root, changes):
+    files = list(terraform_paths(root))
+    stacks = stack_directories(root)
+    modules = {path.parent for path in files if path.parts[:2] == ("modules", "aws")}
+    targets = affected_targets(root, stacks | modules, files, changes)
+    return sorted(targets), stacks
+
+
+def validate_directory(directory, *, is_stack, run_tests):
+    options = ["-lockfile=readonly"] if is_stack else []
+    terraform(directory, "init", "-backend=false", "-input=false", *options)
+    terraform(directory, "validate")
+    if run_tests:
+        filters = list(mocked_tests(directory))
+        if filters:
+            terraform(directory, "test", *filters)
+
+
 def validate(root, changes=None):
     errors = list(check_quality(root))
     if errors:
         raise SystemExit("\n".join(errors))
 
-    files = list(terraform_paths(root))
-    stacks = stack_directories(root)
-    modules = {path.parent for path in files if path.parts[:2] == ("modules", "aws")}
-    targets = affected_targets(root, stacks | modules, files, changes)
-    if changes is None:
+    targets, stacks = validation_targets(root, changes)
+    full_check = changes is None
+    if full_check:
         for base in ("environments", "modules"):
             terraform(root / base, "fmt", "-check", "-recursive", "-diff")
 
-    for relative in sorted(targets):
-        directory = root / relative
+    for relative in targets:
         print(f"Checking {relative}", flush=True)
-        options = ["-lockfile=readonly"] if relative in stacks else []
-        terraform(directory, "init", "-backend=false", "-input=false", *options)
-        terraform(directory, "validate")
-        if changes is None:
-            filters = list(mocked_tests(directory))
-            if filters:
-                terraform(directory, "test", *filters)
+        validate_directory(root / relative, is_stack=relative in stacks, run_tests=full_check)
 
 
 def validate_index():

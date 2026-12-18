@@ -21,9 +21,6 @@ infra-provisioning/
 ├── environments/
 │   └── <project>/
 │       ├── dev/<region>/       # 개발
-│       ├── stg/<region>/       # 스테이징
-│       ├── prod/<region>/      # 운영
-│       ├── shared/<region>/    # 프로젝트 내 공용 리소스
 │       └── global/             # 리전에 종속되지 않는 리소스
 ├── modules/aws/                # 재사용 모듈
 ├── scripts/harness/            # 코드 품질과 스택 의존성 검사
