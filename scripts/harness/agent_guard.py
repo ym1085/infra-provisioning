@@ -152,6 +152,20 @@ def check_command(program, args, cwd, depth):
     return None
 
 
+def command_words(words):
+    """Skip leading assignments and wrappers without interpreting program arguments."""
+    for index, word in enumerate(words):
+        program = Path(word).name
+        if program in {"sudo", "xargs"} or word in {"-S", "--split-string", "-u", "--unset"}:
+            return None
+        if re.match(r"^[a-zA-Z_]\w*=", word) or word.startswith("-"):
+            continue
+        if program in {"env", "command", "exec", "time", "then", "do", "if", "!"}:
+            continue
+        return words[index:]
+    return []
+
+
 def check_shell(script, cwd, depth=0):
     if depth > 6 or not isinstance(script, str) or not script.strip():
         return UNKNOWN
@@ -160,25 +174,21 @@ def check_shell(script, cwd, depth=0):
     ):
         return UNKNOWN
     for words in commands(script):
-        words = checked_arguments(words, cwd)
-        # Skip assignments and command wrappers, not ordinary command arguments.
-        for index, word in enumerate(words):
-            program = Path(word).name
-            if program in {"sudo", "xargs"} or word in {"-S", "--split-string", "-u", "--unset"}:
-                return UNKNOWN
-            if (re.match(r"^[a-zA-Z_]\w*=", word) or word.startswith("-")
-                    or program in {"env", "command", "exec", "time", "then", "do", "if", "!"}):
-                continue
-            args = words[index + 1:]
-            if program in {"cd", "pushd"}:
-                cwd = resolve_target(cwd, args[-1]) if args else Path.home()
-                break
-            if program == "popd" or "$" in word or chr(96) in word:
-                return UNKNOWN
-            reason = check_command(program, args, cwd, depth)
-            if reason:
-                return reason
-            break
+        command = command_words(checked_arguments(words, cwd))
+        if command is None:
+            return UNKNOWN
+        if not command:
+            continue
+        word, *args = command
+        program = Path(word).name
+        if program in {"cd", "pushd"}:
+            cwd = resolve_target(cwd, args[-1]) if args else Path.home()
+            continue
+        if program == "popd" or "$" in word or chr(96) in word:
+            return UNKNOWN
+        reason = check_command(program, args, cwd, depth)
+        if reason:
+            return reason
     return None
 
 

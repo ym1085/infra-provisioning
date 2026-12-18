@@ -1,17 +1,53 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import call, patch
 
 import yaml
 
 from scripts.harness.check import read_tf, stack_directories
-from scripts.harness.validate import mocked_tests
+from scripts.harness.validate import mocked_tests, validate, validate_directory
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class TerraformCITests(unittest.TestCase):
+    def directory_with_mock_test(self, relative):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        directory = root / relative
+        tests = directory / "tests"
+        tests.mkdir(parents=True)
+        (directory / "main.tf").touch()
+        (tests / "example.tftest.hcl").write_text('mock_provider "aws" {}\nrun "example" { command = plan }')
+        return root
+
+    @patch("scripts.harness.validate.terraform")
+    def test_staged_stack_preserves_lock_and_skips_tests(self, terraform):
+        relative = Path("environments/sample/dev/region/network")
+        root = self.directory_with_mock_test(relative)
+        stack = root / relative
+        self.assertEqual(list(mocked_tests(stack)), ["-filter=tests/example.tftest.hcl"])
+        validate(root, changes={relative / "main.tf"})
+        self.assertEqual(terraform.call_args_list, [
+            call(stack, "init", "-backend=false", "-input=false", "-lockfile=readonly"),
+            call(stack, "validate"),
+        ])
+
+    @patch("scripts.harness.validate.terraform")
+    def test_full_module_check_runs_filtered_mock_tests(self, terraform):
+        relative = Path("modules/aws/example")
+        root = self.directory_with_mock_test(relative)
+        module = root / relative
+        validate_directory(module, is_stack=False, run_tests=True)
+        self.assertEqual(terraform.call_args_list, [
+            call(module, "init", "-backend=false", "-input=false"),
+            call(module, "validate"),
+            call(module, "test", "-filter=tests/example.tftest.hcl"),
+        ])
+
     def test_pr_checks_only(self):
         workflow = yaml.safe_load((ROOT / ".github/workflows/terraform.yml").read_text())
         self.assertEqual(workflow["on"], {"pull_request": {"branches": ["dev", "master"]}})
@@ -28,12 +64,14 @@ class TerraformCITests(unittest.TestCase):
             tests = directory / "tests"
             tests.mkdir()
             for config in (
+                'mock_provider "aws" { alias = "secondary" }\nrun "real" { command = plan }',
+                'mock_provider "aws" {}\nprovider "aws" { alias = "real" }\nrun "mixed" { command = plan }',
                 'run "real" { command = plan }',
                 'mock_provider "aws" {}\nrun "write" { command = apply }',
                 'mock_provider "aws" {}\nrun "implicit" {}',
             ):
                 (tests / "unsafe.tftest.hcl").write_text(config)
-                with self.assertRaises(ValueError):
+                with self.subTest(config=config), self.assertRaises(ValueError):
                     list(mocked_tests(directory))
 
     def test_discover_all_backends(self):

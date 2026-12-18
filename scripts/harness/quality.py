@@ -87,15 +87,34 @@ def repetition_errors(body, list_inputs):
     if positional or (pair and pair[2] in list_inputs and pair[1] == pair[3]):
         yield number, "for_each 키에 목록 위치를 사용하지 마세요."
 
-    for block in body.get("dynamic", []):
+    yield from dynamic_errors(body)
+
+
+def dynamic_errors(node):
+    if isinstance(node, list):
+        for item in node:
+            yield from dynamic_errors(item)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key == "dynamic" and isinstance(value, list):
+                yield from constant_dynamic_errors(value)
+            yield from dynamic_errors(value)
+
+
+def constant_dynamic_errors(blocks):
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
         for name, spec in block.items():
+            if not isinstance(spec, dict) or "__start_line__" not in spec:
+                continue
             items = spec.get("for_each")
             if isinstance(items, (list, dict)) and len(items) <= 1:
                 yield spec["__start_line__"], f"고정된 단건 {name} 블록은 dynamic 없이 작성하세요."
 
 
-def block_errors(path, lines, config, list_inputs):
-    for kind, provider_type, names, body in declarations(config):
+def block_errors(path, lines, blocks, list_inputs):
+    for kind, provider_type, names, body in blocks:
         number = body["__start_line__"]
         if kind in {"resource", "data"} and not names:
             yield number, f"{kind} 선언에 타입과 이름을 모두 지정하세요."
@@ -147,26 +166,36 @@ def resource_name_errors(resources):
                 yield f"{path}:{line}: 같은 타입의 선언이 여러 개이면 역할별로 이름을 정하세요."
 
 
-def check_quality(root):
+def quality_sources(root):
     sources = set(terraform_paths(root))
     for base in ("environments", "modules"):
         for path in (root / base).rglob("*.tfvars"):
             if ".terraform" not in path.parts:
                 sources.add(path.relative_to(root))
 
-    # 입력 타입을 먼저 읽어 맵의 실제 키와 목록의 인덱스를 구분한다.
-    list_inputs = {}
-    for path in sources:
-        if path.name != "variables.tf" or not (root / path).resolve().is_relative_to(root):
-            continue
-        list_inputs[path.parent] = {
-            name for block in read_tf(root / path).get("variable", [])
-            for name, spec in block.items()
-            if str(spec.get("type", "")).startswith(("${list(", "${tuple("))
-        }
+    # variables.tf를 먼저 검사해 다른 파일의 반복 키 검증에 입력 타입을 재사용한다.
+    return sorted(sources, key=lambda path: (path.name != "variables.tf", path))
 
+
+def list_input_names(config):
+    return {
+        name for block in config.get("variable", [])
+        for name, spec in block.items()
+        if str(spec.get("type", "")).startswith(("${list(", "${tuple("))
+    }
+
+
+def expression_errors(lines):
+    source = "\n".join(lines)
+    # 세 번 미만이면 추가 구문 분석 없이 통과한다.
+    if len(re.findall(r"\bfor\b", source)) >= 3:
+        yield from nesting_errors(hcl2.parses(source + "\n"))
+
+
+def check_quality(root):
+    list_inputs = {}
     resources = defaultdict(list)
-    for relative in sorted(sources):
+    for relative in quality_sources(root):
         path = root / relative
         if not path.is_file() or not path.resolve().is_relative_to(root):
             yield f"{relative}: invalid source path"
@@ -178,16 +207,16 @@ def check_quality(root):
                 errors.append((1, "첫 줄에 설정의 용도를 한국어로 적으세요."))
         else:
             config = read_tf(path, with_meta=True)
-            for kind, provider_type, names, body in declarations(config):
+            if path.name == "variables.tf":
+                list_inputs[relative.parent] = list_input_names(config)
+            blocks = list(declarations(config))
+            for kind, provider_type, names, body in blocks:
                 if kind == "resource" and names:
                     key = relative.parent, provider_type
                     resources[key].append((relative, body["__start_line__"], names[0]))
 
-            # 세 번 미만이면 추가 구문 분석 없이 통과한다.
-            source = "\n".join(lines)
-            if len(re.findall(r"\bfor\b", source)) >= 3:
-                errors.extend(nesting_errors(hcl2.parses(source + "\n")))
-            errors.extend(block_errors(relative, lines, config, list_inputs.get(relative.parent, set())))
+            errors.extend(expression_errors(lines))
+            errors.extend(block_errors(relative, lines, blocks, list_inputs.get(relative.parent, set())))
         for number, message in errors:
             yield f"{relative}:{number}: {message}"
 
