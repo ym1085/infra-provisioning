@@ -69,6 +69,18 @@ def check_networks(document, *, networks=None, services=None):
     return check_allocations(networks, services, reserved)
 
 
+def subnet_errors(env, vpc, subnets):
+    if not isinstance(subnets, dict) or not subnets:
+        raise ValueError("subnets must be a nonempty map")
+    parsed = {name: parse_cidr(cidr) for name, cidr in subnets.items()}
+    for name, subnet in parsed.items():
+        if not subnet.subnet_of(vpc) or subnet == vpc:
+            yield f"{env}.{name} must be inside its VPC"
+    for a, b in combinations(parsed, 2):
+        if parsed[a].overlaps(parsed[b]):
+            yield f"{env} subnet overlap: {a}, {b}"
+
+
 def check_allocations(networks, services, reserved):
     if not networks:
         raise ValueError("environments must be a nonempty map")
@@ -77,16 +89,8 @@ def check_allocations(networks, services, reserved):
     for env, data in networks.items():
         vpc = parse_cidr(data["vpc"])
         allocated[f"{env}.vpc"] = vpc
-        subnets = data["subnets"]
-        if not isinstance(subnets, dict) or not subnets:
-            raise ValueError("subnets must be a nonempty map")
-        parsed = {name: parse_cidr(cidr) for name, cidr in subnets.items()}
-        for name, subnet in parsed.items():
-            if not subnet.subnet_of(vpc) or subnet == vpc:
-                issues.append(f"{env}.{name} must be inside its VPC")
-        for a, b in combinations(parsed, 2):
-            if parsed[a].overlaps(parsed[b]):
-                issues.append(f"{env} subnet overlap: {a}, {b}")
+        issues.extend(subnet_errors(env, vpc, data["subnets"]))
+
     # Several clusters may share one VPC. Allocate each VPC only once.
     for label, value in services.items():
         service = parse_cidr(value)
@@ -131,9 +135,7 @@ def resolve_state_address(reference):
     return bucket, key
 
 
-def check_state_graph(states, references):
-    """Edges point from a consumer to the stack that owns its remote state."""
-    issues = []
+def backend_graph(states, issues):
     graph = {}
     for (bucket, key), source in states.items():
         stack = source.parent
@@ -150,6 +152,10 @@ def check_state_graph(states, references):
         if key != expected.as_posix() or "${" in bucket:
             issues.append(f"{source}: backend does not match stack path")
 
+    return graph
+
+
+def add_state_references(graph, states, references, issues):
     for source, name, reference in references:
         consumer = source.parent
         label = f"{source} ({name})"
@@ -174,6 +180,13 @@ def check_state_graph(states, references):
             issues.append(f"{label}: cross-environment state reference")
         else:
             graph[consumer].add(target.parent)
+
+
+def check_state_graph(states, references):
+    """Edges point from a consumer to the stack that owns its remote state."""
+    issues = []
+    graph = backend_graph(states, issues)
+    add_state_references(graph, states, references, issues)
 
     # 순환과 허용되지 않은 단방향 참조를 각각 보고한다.
     try:
@@ -379,6 +392,27 @@ def read_stack_inputs(root, stack, issues):
     return entries
 
 
+def cluster_services(eks_stack, clusters, vpcs, issues):
+    services = {}
+    names = set()
+    for key, cluster in clusters.items():
+        label = str(eks_stack / key)
+        network = vpcs.get(cluster["network_key"])
+        if not network:
+            issues.append(f"{label}: unknown network_key")
+        elif len(network["subnets"]) < 2:
+            issues.append(f"{label}: EKS requires at least two zones")
+        # IAM 역할 이름은 대소문자만 다른 두 클러스터를 구분하지 못한다.
+        name = cluster["name"].lower()
+        if name in names:
+            issues.append(f"{label}: duplicate cluster name")
+        names.add(name)
+        if not any(group["desired_size"] > 0 for group in cluster["node_groups"].values()):
+            issues.append(f"{label}: CoreDNS requires at least one worker")
+        services[label] = cluster["service_ipv4_cidr"]
+    return services
+
+
 def check_project_networks(root, projects, inventory):
     """Resolve each cluster against its own project, environment and region."""
     issues = []
@@ -400,22 +434,8 @@ def check_project_networks(root, projects, inventory):
 
         if eks_stack not in projects:
             continue
-        names = set()
-        for key, cluster in read_stack_inputs(root, eks_stack, issues).items():
-            label = str(eks_stack / key)
-            network = vpcs.get(cluster["network_key"])
-            if not network:
-                issues.append(f"{label}: unknown network_key")
-            elif len(network["subnets"]) < 2:
-                issues.append(f"{label}: EKS requires at least two zones")
-            # IAM 역할 이름은 대소문자만 다른 두 클러스터를 구분하지 못한다.
-            name = cluster["name"].lower()
-            if name in names:
-                issues.append(f"{label}: duplicate cluster name")
-            names.add(name)
-            if not any(group["desired_size"] > 0 for group in cluster["node_groups"].values()):
-                issues.append(f"{label}: CoreDNS requires at least one worker")
-            services[label] = cluster["service_ipv4_cidr"]
+        clusters = read_stack_inputs(root, eks_stack, issues)
+        services.update(cluster_services(eks_stack, clusters, vpcs, issues))
 
     if inventory is not None:
         issues.extend(check_networks(inventory, networks=networks, services=services))
@@ -424,25 +444,26 @@ def check_project_networks(root, projects, inventory):
     return issues
 
 
-def check_repo(root, inventory=None):
-    issues = check_skill_links(root)
-    projects = stack_directories(root)
-    if not projects:
-        issues.append("no Terraform stacks")
+def terraform_version(root):
     version = (root / ".terraform-version").read_text().strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("expected an exact Terraform release")
-    for stack in sorted(projects):
+    return version
+
+
+def stack_file_errors(root, stacks):
+    if not stacks:
+        yield "no Terraform stacks"
+    for stack in sorted(stacks):
         if not (root / stack / ".terraform.lock.hcl").is_file():
-            issues.append(f"{stack}: missing provider lock")
+            yield f"{stack}: missing provider lock"
         provider = root / stack / "provider.tf"
         if not provider.is_file() or not provider.resolve().is_relative_to(root):
-            issues.append(f"{stack}: missing or invalid provider.tf")
-        elif not any(
-            block.get("required_version") == f"= {version}"
-            for block in read_tf(provider).get("terraform", [])
-        ):
-            issues.append(f"{stack}: required_version must match .terraform-version")
+            yield f"{stack}: missing or invalid provider.tf"
+
+
+def check_terraform_sources(root, stacks, version):
+    issues = []
     states = {}
     references = []
 
@@ -453,6 +474,11 @@ def check_repo(root, inventory=None):
             continue
 
         hcl = read_tf(path)
+        if rel.name == "provider.tf" and rel.parent in stacks and not any(
+            block.get("required_version") == f"= {version}"
+            for block in hcl.get("terraform", [])
+        ):
+            issues.append(f"{rel.parent}: required_version must match .terraform-version")
         if "moved" in hcl:
             issues.append(f"{rel}: state migration blocks are not allowed")
         if hcl.get("resource") and rel.parts[:2] != ("modules", "aws"):
@@ -462,16 +488,25 @@ def check_repo(root, inventory=None):
         if rel.parts[0] == "modules":
             continue
         collect_backends(rel, hcl, states, issues)
-        if rel.parent in projects:
+        if rel.parent in stacks:
             issues.extend(check_module_sources(root, rel, hcl))
         elif rel.name == "backend.tf" or hcl.get("module") or rel in states.values():
             issues.append(f"{rel}: missing stack main.tf")
 
     backend_dirs = {source.parent for source in states.values()}
-    for directory in sorted(projects - backend_dirs):
+    for directory in sorted(stacks - backend_dirs):
         issues.append(f"{directory}: missing S3 backend")
     issues.extend(check_state_graph(states, references))
-    issues.extend(check_project_networks(root, projects, inventory))
+    return issues
+
+
+def check_repo(root, inventory=None):
+    issues = check_skill_links(root)
+    stacks = stack_directories(root)
+    version = terraform_version(root)
+    issues.extend(stack_file_errors(root, stacks))
+    issues.extend(check_terraform_sources(root, stacks, version))
+    issues.extend(check_project_networks(root, stacks, inventory))
     return issues
 
 

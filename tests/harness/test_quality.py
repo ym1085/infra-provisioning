@@ -90,6 +90,18 @@ class QualityTests(unittest.TestCase):
         self.assertIn("목록 위치", self.errors('module "site" { for_each = toset(range(3)) }'))
         self.assertFalse(self.errors('module "site" { for_each = toset(var.names) }'))
 
+    def test_nested_dynamic_block_cannot_be_constant(self):
+        source = """resource "example" "this" {
+  settings {
+    dynamic "option" {
+      for_each = [1]
+      content {}
+    }
+  }
+}"""
+        self.assertIn("main.tf:3: 고정된 단건", self.errors(source))
+        self.assertNotIn("고정된 단건", self.errors(source.replace("[1]", "var.options")))
+
     def test_dynamic_blocks_depend_on_input(self):
         source = 'resource "example" "this" {\n  dynamic "taint" {\n    for_each = [1]\n    content {}\n  }\n}'
         self.assertIn("dynamic", self.errors(source))

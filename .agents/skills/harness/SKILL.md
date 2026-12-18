@@ -7,6 +7,14 @@ description: infra-provisioning의 Terraform 변경 전후에 공통 지침, 스
 
 [공통 지침](../../../AGENTS.md)과 [Terraform 스킬](../terraform/SKILL.md)을 읽고 요청 범위를 확인한다. 검토 요청만 받았다면 검사와 결과 보고에서 멈춘다.
 
+## 검증 범위
+
+- 설명이나 비교 요청에는 관련 코드와 호출부만 확인한다. 검토 중에는 발견한 문제로 작업 범위를 넓히지 않는다.
+- 문서나 빈 디렉터리만 바뀌면 변경 내용과 링크를 확인한다. 스킬 연결이 바뀌면 구성 검사도 실행한다.
+- 하네스 코드를 바꾸면 구성 검사와 관련 단위 테스트를 실행한다. 공통 검사 로직을 바꾸면 하네스 테스트 전체를 실행한다.
+- Terraform 변경은 해당 스택과 모듈, 직간접 호출자를 검증한다. 네트워크와 state 검토는 관련 변경이 있을 때 수행한다.
+- 같은 파일과 입력으로 이미 통과한 검사는 반복하지 않는다. 커밋 전 훅과 PR 전체 검증은 그대로 실행한다.
+
 ## 실행
 
 저장소 루트에서 Python 3.10 이상과 [검사 의존성](../../../scripts/harness/requirements.txt)을 사용한다. 문서 테스트에는 Git과 terraform-docs도 필요하다.
@@ -16,8 +24,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 uv run --no-project --with-requirements scripts/harness/requirements.txt python -B -m unittest discover -s tests/harness -v
 ```
 
-- 설계 단계에서 대상 스택과 소비자, 변경할 자원과 유지할 자원을 구분하고 검사기를 실행해 기존 위반을 파악한다.
-- 구현 후 같은 입력으로 검사하고 변경된 루트마다 Terraform 스킬의 검증을 수행한다. 자동 검사는 AWS, GitHub, 실제 state에 연결하지 않는다.
+- 구성 검사는 변경 전후에 같은 입력을 사용한다. 자동 검사는 AWS, GitHub, 실제 state에 연결하지 않는다.
 - 기본 검사는 현재 파일을 읽고 `--staged`는 커밋할 파일만 임시 디렉터리에서 검사한다.
 - environments 하위 main.tf로 스택을 찾고 provider 버전과 잠금 파일, 스킬 연결, 리소스 위치, S3 backend, 모듈 경로를 확인한다. GitHub Actions는 모든 스택을 검증한다.
 - 종료 코드 1은 위반, 2는 입력 또는 검사 오류다. 실패한 검사를 우회하거나 미실행 항목을 통과로 처리하지 않는다.
@@ -34,6 +41,7 @@ uv run --no-project --with-requirements scripts/harness/requirements.txt python 
 
 - `pre-commit run terraform-validate`는 Git 인덱스를 임시 경로에 복사해 [코드 품질](../../../scripts/harness/quality.py), [Terraform 검증](../../../scripts/harness/validate.py)을 실행한다. 포맷은 별도 훅에서 검사한다. 문서만 바뀌면 provider 초기화를 건너뛴다. 모듈이 바뀌면 직간접 호출자까지, CLI 버전이 바뀌거나 영향 범위를 특정할 수 없으면 전체를 검증한다. PR은 전체 검사와 모의 plan을 실행한다.
 - 같은 모듈의 모든 파일에 걸쳐 타입별 단일 선언은 `this`, 복수 선언은 역할명을 강제한다. HCL for 표현식은 두 단계까지만 허용한다. 하드코딩의 기술적 불가피성과 역할명의 의미는 리뷰에서 확인한다.
+- [입력과 이름 규칙](../terraform/SKILL.md#클린-코드와-클린-아키텍처)은 수동으로 검토한다. 맵 키와 실제 이름·ID·ARN이 사용처와 일치하는지, 파생값을 중복 입력받는지 확인한다. 새 속성은 기본값과 다른 값을 넣은 모의 테스트에서 최종 리소스에 전달되는지 확인한다.
 - 리소스와 모듈의 수량 기반 `count`, 직접적인 `range` 및 목록 인덱스 반복 키, 리터럴로 빈 블록이나 한 블록만 만드는 `dynamic`을 검사한다. 계산식과 간접 참조의 키 안정성은 모의 plan과 리뷰로 확인한다.
 - 초기화는 backend를 끄고 실행한다. 루트의 잠금 파일은 읽기 전용이다. provider 설치나 검증에 실패하면 커밋을 중단한다.
 - 주석이 설계 의도를 설명하는지, 이름이 역할을 드러내는지, 모듈의 책임이 적절한지는 리뷰에서 확인한다.
