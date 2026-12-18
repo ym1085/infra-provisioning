@@ -8,22 +8,8 @@ override_data {
 
   values = {
     outputs = {
-      networks = {
-        main = {
-          vpc_id = "vpc-00000000000000001"
-          private_subnet_ids_by_zone = {
-            a = "subnet-00000000000000001"
-            c = "subnet-00000000000000002"
-          }
-        }
-        analytics = {
-          vpc_id = "vpc-00000000000000002"
-          private_subnet_ids_by_zone = {
-            a = "subnet-00000000000000003"
-            c = "subnet-00000000000000004"
-          }
-        }
-      }
+      vpc_id             = "vpc-00000000000000001"
+      private_subnet_ids = ["subnet-00000000000000001", "subnet-00000000000000002"]
     }
   }
 }
@@ -34,7 +20,6 @@ variables {
 
   clusters = {
     main = {
-      network_key        = "main"
       name               = "test-dev"
       kubernetes_version = "1.36"
       service_ipv4_cidr  = "172.25.0.0/16"
@@ -60,7 +45,6 @@ run "independent_cluster_keys" {
     clusters = merge(var.clusters, {
       analytics = merge(var.clusters.main, {
         name              = "analytics-dev"
-        network_key       = "analytics"
         service_ipv4_cidr = "172.28.0.0/16"
         node_groups = {
           batch = var.clusters.main.node_groups.workers
@@ -76,7 +60,7 @@ run "independent_cluster_keys" {
       output.clusters.main.node_group_names.workers == "test-dev-workers" &&
       output.clusters.analytics.node_group_names.batch == "analytics-dev-batch"
     )
-    error_message = "두 번째 클러스터에 별도의 네트워크와 노드 그룹을 지정해도 기존 키는 유지해야 합니다."
+    error_message = "두 번째 클러스터에 별도의 노드 그룹을 지정해도 기존 키는 유지해야 합니다."
   }
 }
 
@@ -91,16 +75,6 @@ run "keep_main_without_analytics" {
     )
     error_message = "추가 클러스터를 제외해도 기존 클러스터와 노드 그룹의 키와 이름은 유지해야 합니다."
   }
-}
-
-run "reject_unknown_network" {
-  command = plan
-
-  variables {
-    clusters = { main = merge(var.clusters.main, { network_key = "missing" }) }
-  }
-
-  expect_failures = [var.clusters]
 }
 
 run "reject_duplicate_cluster_name" {
