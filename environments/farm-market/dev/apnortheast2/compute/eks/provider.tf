@@ -19,6 +19,6 @@ locals {
   tags = {
     Project     = var.project_name
     Environment = var.env
-    ManagedBy   = "Terraform"
+    ManagedBy   = "terraform"
   }
 }
