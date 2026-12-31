@@ -1,3 +1,15 @@
+# 프로젝트
+variable "project_name" {
+  description = "자원 이름에 사용할 프로젝트명"
+  type        = string
+}
+
+variable "env" {
+  description = "자원 이름에 사용할 환경명"
+  type        = string
+}
+
+# 인증서 설정
 variable "acm_certificate" {
   description = "ACM 인증서 설정"
   type = map(object({
@@ -6,15 +18,26 @@ variable "acm_certificate" {
     subject_alternative_names = optional(set(string), [])
     dns_validate              = bool
 
+    # DNS로 검증할 때 레코드를 만들 영역의 route_zone_ids 키
+    zone_key = optional(string)
+
     certificate_body  = optional(string)
     private_key       = optional(string)
     certificate_chain = optional(string)
-    env               = string
   }))
 
   validation {
     condition     = alltrue([for item in var.acm_certificate : contains(["create", "import"], item.mode)])
     error_message = "mode는 create 또는 import로 지정하세요."
+  }
+
+  validation {
+    condition = alltrue([
+      for item in var.acm_certificate :
+      try(contains(keys(var.route_zone_ids), item.zone_key), false)
+      if item.mode == "create" && item.dns_validate
+    ])
+    error_message = "DNS로 검증하는 인증서에는 route_zone_ids에 등록된 zone_key를 지정하세요."
   }
 }
 

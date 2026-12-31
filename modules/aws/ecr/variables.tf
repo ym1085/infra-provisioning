@@ -1,3 +1,14 @@
+# 프로젝트
+variable "project_name" {
+  description = "자원 이름에 사용할 프로젝트명"
+  type        = string
+}
+
+variable "env" {
+  description = "자원 이름에 사용할 환경명"
+  type        = string
+}
+
 # ECR 설정
 # ECR 리포지토리 생성
 variable "ecr_repository" {
@@ -7,7 +18,6 @@ variable "ecr_repository" {
     ecr_image_tag_mutability = string
     ecr_scan_on_push         = bool
     ecr_force_delete         = bool
-    env                      = string
   }))
 }
 

@@ -59,3 +59,22 @@ jobs:
               terraform -chdir="$dir" init -backend=false -input=false "${options[@]}"
               terraform -chdir="$dir" validate
             done
+
+      # 모의 provider와 plan만 쓰는 테스트라 AWS에 연결하지 않는다.
+      - name: Run module tests with mock providers
+        shell: bash
+        run: |
+          git ls-files -z 'modules/aws/*.tftest.hcl' |
+            while IFS= read -r -d '' file; do printf '%s\0' "${file%/tests/*}"; done |
+            sort -zu |
+            {
+              failed=0
+
+              # 한 모듈이 실패해도 나머지 모듈의 결과까지 확인한다.
+              while IFS= read -r -d '' dir; do
+                echo "Testing $dir"
+                terraform -chdir="$dir" test -no-color || failed=1
+              done
+
+              exit "$failed"
+            }
