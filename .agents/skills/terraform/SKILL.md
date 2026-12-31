@@ -57,6 +57,7 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 | ECS | `modules/aws/compute/ecs` | 실행 역할과 태스크 역할 분리, 서비스별 태스크 정의, 대상 그룹 연결, 배포 소유권 |
 | EC2 | `modules/aws/compute/ec2` | 인스턴스 프로파일, 서브넷, 접근 경로, 인스턴스 교체 시 데이터 보존 |
 | S3 | `modules/aws/s3` | 서비스별 접근 주체와 객체 범위, 공개 차단, 암호화, 버전 관리, 삭제와 복구 정책 |
+| 로그 | `modules/aws/logging` | 보관 일수, 로그를 보내는 역할의 권한, 삭제 전 보존할 로그 |
 | EKS | `modules/aws/compute/eks` | 클러스터와 노드, 애드온, 워크로드 역할 및 GitOps의 관리 경계 |
 
 새 AWS 서비스는 소비자와 수명 주기, 변경 영향이 기존 스택과 같은지 판단한 후 배치한다. 애플리케이션을 추가할 때 모든 스택을 복제하지 않는다. ALB와 대상 그룹을 누가 생성하고 대상 등록을 누가 담당하는지 명시한다.
@@ -74,6 +75,20 @@ description: infra-provisioning에서 Terraform 스택, 모듈, VPC, EKS, ECS, E
 - 신규 모듈은 `main.tf`, `variables.tf`, `outputs.tf`, `locals.tf`로 역할을 나눈다. 별도 데이터 조회가 필요하면 `data.tf`를 둔다. 입력 타입과 필요한 검증 조건, 출력 소비자를 명확히 한다.
 - 태그 지원 자원은 `tags = merge(var.tags, { Name = ... })`를 사용한다. 이름은 프로젝트, 환경, 용도를 입력으로 조합한다. IAM 정책은 `aws_iam_policy_document` 또는 `jsonencode`로 작성하고 대상과 작업, 신뢰 조건을 서비스 범위로 제한한다.
 - [.terraform-version](../../../.terraform-version), GitHub Actions에서 읽은 버전과 루트의 `required_version`을 일치시킨다. CLI 버전을 변경할 때도 기존 provider lock 파일을 보존한다. 실제 계정 정보나 비밀값은 예제, 테스트, 출력에 포함하지 않는다.
+
+### infra-terraform에서 가져오는 기준
+
+- 파일을 그대로 복사하지 않고 구조만 따른다. 다른 저장소의 고유한 이름, 계정 번호, 도메인, IP, 역할과 버킷 이름, 권한과 사양 값은 옮기지 않는다.
+- 가져온 구조는 이 저장소의 AWS provider 버전, 네 줄 주석, 리소스 이름 규칙과 `var.tags`에 맞춰 새로 쓴다.
+
+### 앱 배포, 비밀값과 데이터 보호
+
+- ECS 서비스는 `desired_count`와 `task_definition`의 변경만 무시한다. 자동 확장이 바꾼 서버 수와 앱 배포가 바꾼 버전을 Terraform이 되돌리지 않게 한다.
+- 태스크 정의에는 `skip_destroy = true`를 둔다. 지난 버전이 남아 있어야 앱을 이전 버전으로 되돌릴 수 있다.
+- 이미지 태그를 바꾸기 전에 ECR에 같은 태그가 있는지 사람이 확인한다.
+- 컨테이너에는 `secret_keys`로 Secret 키만 연결한다. 실제 비밀값은 사람이 Secrets Manager에 입력한다.
+- RDS와 S3 버킷에는 `prevent_destroy = true`를 둔다. `ignore_changes = all`은 쓰지 않는다.
+- IAM 역할과 보안 그룹의 `description`은 영어로 쓴다. AWS가 한글을 받지 않는다.
 
 ### tfvars 작성 규칙
 
@@ -139,7 +154,7 @@ private_subnet_cidrs = ["10.200.16.0/20", "10.200.32.0/20"]
 - 새 서비스를 추가할 때 기존 모듈을 복제하기 전에 입력 맵으로 표현할 수 있는지 확인한다. 두 번째 서비스의 추가와 제거가 기존 키와 자원 주소를 유지하는지 검증한다. 예상만으로 옵션과 추상화 계층을 만들지 않는다.
 - IMPORTANT: 코드를 쓴 뒤 앱이나 서비스를 하나 더 추가한다고 가정하고 고칠 줄을 찾는다. 모듈 코드에 고칠 줄이 있으면 입력을 맵으로 바꾸거나 고정된 이름을 입력으로 뺀다. 이름, 포트, 환경 이름을 바꿀 때 고칠 곳이 두 곳 이상이면 한 곳에서만 받고 나머지는 계산한다.
 - 같은 정책과 계산식은 한 곳에서 관리한다. 독립적으로 바뀌는 설정은 현재 값이 같아도 분리한다. 중첩 조건과 반복 계산은 용도가 드러나는 `locals`나 함수로 나눈다.
-- 리소스 이름과 `Name` 태그에 같은 이름을 쓰면 한 번만 조합한다. 모듈이 프로젝트명과 환경명을 붙일 때 호출부는 용도만 전달한다.
+- 리소스 이름과 `Name` 태그에 같은 이름을 쓰면 한 번만 조합한다. 모듈이 프로젝트명과 환경명을 붙일 때 호출부는 용도만 전달한다. 모듈은 `project_name`과 `env`를 한 번만 받고 항목마다 `env`를 따로 받지 않는다.
 - 연결에 필요한 입력은 한 번만 받는다. 예를 들어 ECS 자동 확장은 서비스 항목의 `autoscaling`에 적고, 같은 항목의 `cluster_key`와 두 리소스의 실제 이름으로 확장 대상 ID를 계산한다. 서비스 밖에서 만드는 확장 정책과 경보는 `service_key`로 같은 서비스를 찾는다.
 - 설정을 추가하면 `tfvars`에서 스택 입력 타입, 모듈 호출과 입력 타입, 리소스 속성까지 값이 전달되는지 확인한다. 생략할 수 있는 값에만 `optional`을 쓰고 허용 범위가 정해진 값은 `validation`으로 검사한다.
 - 여러 속성이 있는 설정 객체는 속성마다 한 줄씩 쓴다. 객체 목록은 항목마다 블록을 나누고, 같은 역할의 설정은 같은 순서로 배치한다.
@@ -199,7 +214,7 @@ private_subnet_cidrs = ["10.200.16.0/20", "10.200.32.0/20"]
 
 - 링크는 해당 타입의 공식 Terraform Registry 주소로 한정한다. 주석과 선언 사이에 빈 줄을 두지 않는다. 세부 이유는 해당 속성에 남긴다. 품질 검토에서 주석 누락, 잘못된 구분선, 링크 종류와 리소스 이름 불일치를 거부한다.
 - `terraform_remote_state`도 같은 형식으로 [공식 문서](https://developer.hashicorp.com/terraform/language/state/remote-state-data)를 연결하고 원본 스택, 필요한 출력과 사용 이유를 적는다. 예시로 `# network의 networks 출력에서 클러스터별 VPC와 프라이빗 서브넷을 선택한다.`를 쓴다.
-- 변수, 출력, tfvars는 기능별로 묶고 짧은 제목으로 나눈다. `description`은 한국어로 작성한다. 맵 키, 단위, 허용 범위와 다른 스택에서 조회할 값을 필요한 만큼 설명한다.
+- 변수, 출력, tfvars는 기능별로 묶고 짧은 제목으로 나눈다. `description`은 한국어로 작성한다. AWS에 전달하는 IAM 역할과 보안 그룹의 설명만 영어로 쓴다. 맵 키, 단위, 허용 범위와 다른 스택에서 조회할 값을 필요한 만큼 설명한다.
 - 코드와 같은 말은 생략한다. 기본값과 다른 이유, 예외의 영향, 임시 설정의 해제 조건과 복구 방법을 남긴다. 기존 TODO는 해결 여부를 확인한 뒤 정리한다. object 속성은 이름으로 뜻이 모호할 때만 짧은 주석을 붙인다.
 
 ### State 경계와 순환 방지
@@ -209,9 +224,13 @@ private_subnet_cidrs = ["10.200.16.0/20", "10.200.32.0/20"]
 | 소비자 | 읽을 수 있는 생산자 |
 | --- | --- |
 | `compute/eks` | `network` |
-| `compute/ec2` | `network` |
-| `compute/ecs` | `network`, `elb`, `ecr` |
-| `elb` | `network` |
+| `compute/ec2` | `network`, `security` |
+| `compute/ecs` | `network`, `elb`, `ecr`, `security`, `logging`, `datastore` |
+| `elb` | `network`, `security` |
+| `security` | `datastore` |
+| `datastore` | `network` |
+
+`network`는 VPC와 보안 그룹, `security`는 IAM 역할, 인증서와 Route 53 영역, `logging`은 로그 그룹, `datastore`는 데이터베이스, S3 버킷과 Secret을 맡는다.
 
 - 신규 state는 `<환경>/<리전>/<프로젝트>/<스택>/terraform.tfstate`를 key로 쓴다. environments/<프로젝트>/<환경>/<리전>/<스택> 경로에서 각 값을 가져온다. 새 원격 참조는 대상의 명시적인 bucket과 key를 사용한다.
 - 자기 참조, 직접 순환, 여러 스택을 거치는 순환을 금지한다. 양쪽에서 값이 필요하면 공통 소유자를 정하거나 연결 리소스를 별도로 분리한다. `depends_on`으로 순환을 감추지 않는다.
