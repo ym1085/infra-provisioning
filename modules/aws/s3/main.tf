@@ -11,8 +11,14 @@ resource "aws_s3_bucket" "this" {
     Name = local.bucket_names[each.key]
   })
 
+  # 저장된 파일을 잃지 않도록 버킷 삭제를 막는다.
   lifecycle {
-    ignore_changes = all
+    prevent_destroy = true
+
+    precondition {
+      condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", local.bucket_names[each.key]))
+      error_message = "프로젝트와 환경을 붙인 버킷 이름은 소문자, 숫자, 점, 하이픈으로 3자 이상 63자 이하여야 합니다."
+    }
   }
 }
 
@@ -27,10 +33,6 @@ resource "aws_s3_bucket_versioning" "this" {
 
   versioning_configuration {
     status = each.value.versioning_status
-  }
-
-  lifecycle {
-    ignore_changes = all
   }
 }
 
@@ -48,10 +50,6 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
       sse_algorithm = each.value.encryption_algorithm
     }
   }
-
-  lifecycle {
-    ignore_changes = all
-  }
 }
 
 #---------------------------------------
@@ -66,8 +64,4 @@ resource "aws_s3_bucket_public_access_block" "this" {
   block_public_policy     = each.value.public_access_block.block_public_policy
   ignore_public_acls      = each.value.public_access_block.ignore_public_acls
   restrict_public_buckets = each.value.public_access_block.restrict_public_buckets
-
-  lifecycle {
-    ignore_changes = all
-  }
 }

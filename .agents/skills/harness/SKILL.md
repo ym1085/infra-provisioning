@@ -22,9 +22,9 @@ description: infra-provisioning의 Terraform 변경 전후에 공통 지침, 스
 | 단계 | 자동으로 실행하는 범위 | 개발자와 리뷰어가 확인할 범위 |
 | --- | --- | --- |
 | 커밋 전 | [커밋 훅](../../../.pre-commit-config.yaml)은 스테이징한 로컬 전용 파일을 차단하고 Terraform 포맷을 검사한다. | 변경 모듈, 스택과 직간접 호출자의 `validate` 결과, 입력 규칙, 코드 품질과 모듈 문서를 확인한다. |
-| PR | [GitHub Actions](../../../.github/workflows/terraform.yml)는 전체 포맷과 추적 중인 스택 및 AWS 모듈의 backend 없는 초기화와 `validate`를 실행한다. | 아래 품질, state, 네트워크 규칙과 IAM 권한을 검토한다. 모의 테스트 결과와 실제 plan 근거를 구분한다. |
+| PR | [GitHub Actions](../../../.github/workflows/terraform.yml)는 전체 포맷과 추적 중인 스택 및 AWS 모듈의 backend 없는 초기화와 `validate`, AWS 모듈의 모의 `terraform test`를 실행한다. | 아래 품질, state, 네트워크 규칙과 IAM 권한을 검토한다. 모의 테스트 결과와 실제 plan 근거를 구분한다. |
 
-현재 CI는 `terraform test`와 plan을 실행하지 않는다. 포맷과 `validate` 통과만으로 입력별 동작, 실제 권한, 삭제나 교체 여부를 확정하지 않는다.
+CI의 `terraform test`는 모의 provider와 `command = plan`을 사용하는 모듈 테스트만 실행한다. 현재 CI는 실제 계정의 plan을 실행하지 않는다. 포맷과 `validate`, 모의 테스트 통과만으로 테스트에 없는 입력별 동작, 실제 권한, 삭제나 교체 여부를 확정하지 않는다.
 
 ### 검증 결과 대조
 
