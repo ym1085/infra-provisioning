@@ -5,7 +5,7 @@
 resource "aws_lb" "this" {
   for_each = var.alb
 
-  name               = "${each.value.name}-${each.value.env}"
+  name               = local.alb_names[each.key]
   internal           = each.value.internal
   load_balancer_type = each.value.load_balancer_type
   subnets            = var.public_subnet_ids
@@ -16,11 +16,18 @@ resource "aws_lb" "this" {
   idle_timeout                     = each.value.idle_timeout
 
   tags = merge(var.tags, {
-    Name = "${each.value.name}-${each.value.env}"
+    Name = local.alb_names[each.key]
   })
 
+  # internal, load_balancer_type을 바꾸면 같은 이름으로 새로 만들다 실패한다.
+  # 새 키를 추가하고 연결을 옮긴 뒤 옛 키를 지운다.
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = length(local.alb_names[each.key]) <= 32
+      error_message = "프로젝트와 환경을 붙인 로드 밸런서 이름은 32자 이내여야 합니다."
+    }
   }
 }
 
@@ -34,6 +41,9 @@ resource "aws_lb_listener" "this" {
   load_balancer_arn = aws_lb.this[each.value.load_balancer_key].arn
   port              = each.value.port
   protocol          = each.value.protocol
+
+  certificate_arn = each.value.certificate_key == null ? null : var.certificate_arns[each.value.certificate_key]
+  ssl_policy      = each.value.ssl_policy
 
   default_action {
     type = each.value.default_action.type
@@ -50,10 +60,20 @@ resource "aws_lb_listener" "this" {
         status_code  = fixed_response.value.status_code
       }
     }
+
+    dynamic "redirect" {
+      for_each = each.value.default_action.redirect[*]
+
+      content {
+        port        = redirect.value.port
+        protocol    = redirect.value.protocol
+        status_code = redirect.value.status_code
+      }
+    }
   }
 
   tags = merge(var.tags, {
-    Name = "${each.value.name}-${each.value.env}"
+    Name = local.listener_names[each.key]
   })
 
   lifecycle {
@@ -95,7 +115,7 @@ resource "aws_lb_target_group" "this" {
   for_each = var.target_group
 
   vpc_id      = var.vpc_id
-  name        = "${each.value.name}-${each.value.env}"
+  name        = local.target_group_names[each.key]
   port        = each.value.port
   protocol    = each.value.protocol
   target_type = each.value.target_type
@@ -112,10 +132,17 @@ resource "aws_lb_target_group" "this" {
   }
 
   tags = merge(var.tags, {
-    Name = "${each.value.name}-${each.value.env}"
+    Name = local.target_group_names[each.key]
   })
 
+  # port, protocol, target_type, vpc_id를 바꾸면 같은 이름으로 새로 만들다 실패한다.
+  # 새 키를 추가하고 리스너를 옮긴 뒤 옛 키를 지운다.
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = length(local.target_group_names[each.key]) <= 32
+      error_message = "프로젝트와 환경을 붙인 대상 그룹 이름은 32자 이내여야 합니다."
+    }
   }
 }

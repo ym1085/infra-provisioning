@@ -5,7 +5,7 @@
 resource "aws_ecr_repository" "this" {
   for_each = var.ecr_repository
 
-  name                 = "${each.value.ecr_repository_name}-${each.value.env}"
+  name                 = local.repository_names[each.key]
   image_tag_mutability = each.value.ecr_image_tag_mutability
   force_delete         = each.value.ecr_force_delete
 
@@ -14,6 +14,6 @@ resource "aws_ecr_repository" "this" {
   }
 
   tags = merge(var.tags, {
-    Name = "${each.value.ecr_repository_name}-${each.value.env}"
+    Name = local.repository_names[each.key]
   })
 }

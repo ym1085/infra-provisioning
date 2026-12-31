@@ -1,14 +1,25 @@
+# 프로젝트
+variable "project_name" {
+  description = "자원 이름에 사용할 프로젝트명"
+  type        = string
+}
+
+variable "env" {
+  description = "자원 이름에 사용할 환경명"
+  type        = string
+}
+
 # IAM 설정
 # 사용자가 생성하는 역할
 variable "iam_custom_role" {
   description = "IAM Role 생성"
   type = map(object({
-    name        = optional(string)
+    name        = string
     description = optional(string)
-    version     = optional(string)
+    version     = optional(string, "2012-10-17")
 
     statement = object({
-      Sid    = optional(string)
+      Sid    = string
       Action = string
       Effect = string
 
@@ -16,25 +27,23 @@ variable "iam_custom_role" {
         Service = string
       })
     })
-    env = string
   }))
 }
 
 # 사용자가 생성하는 정책
 variable "iam_custom_policy" {
-  description = "IAM 사용자 생성 정책"
+  description = "IAM 사용자 생성 정책. statements에 권한을 여러 개 넣을 수 있다."
   type = map(object({
-    name        = optional(string)
+    name        = string
     description = optional(string)
-    version     = optional(string)
+    version     = optional(string, "2012-10-17")
 
-    statement = optional(object({
-      Sid      = optional(string)
-      Action   = optional(list(string))
-      Effect   = optional(string)
-      Resource = optional(list(string))
+    statements = list(object({
+      Sid      = string
+      Action   = list(string)
+      Effect   = string
+      Resource = list(string)
     }))
-    env = string
   }))
 }
 
@@ -44,7 +53,6 @@ variable "iam_managed_policy" {
   type = map(object({
     name = string
     arn  = string
-    env  = string
   }))
 
   validation {
@@ -60,6 +68,31 @@ variable "iam_policy_attachment" {
     role_key   = string
     policy_key = string
   }))
+}
+
+# 역할이 읽을 수 있는 비밀값
+variable "secret_access" {
+  description = "역할 키별로 읽기를 허용할 Secret 키"
+  type        = map(set(string))
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition = alltrue([
+      for role_key, secret_keys in var.secret_access :
+      contains(keys(var.iam_custom_role), role_key) &&
+      length(secret_keys) > 0 &&
+      length(setsubtract(secret_keys, keys(var.secret_arns))) == 0
+    ])
+    error_message = "등록된 역할 키와 하나 이상의 등록된 Secret 키를 지정하세요."
+  }
+}
+
+variable "secret_arns" {
+  description = "Secret 키별 ARN. JSON 키를 붙이지 않은 원본 ARN을 전달한다."
+  type        = map(string)
+  default     = {}
+  nullable    = false
 }
 
 # EC2 인스턴스 프로파일

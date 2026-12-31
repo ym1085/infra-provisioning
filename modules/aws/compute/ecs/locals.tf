@@ -1,29 +1,18 @@
 locals {
-  containers_by_task = {
-    for task_key, task in var.ecs_task_definitions : task_key => [
-      for container in task.containers : {
-        name   = "${container.name}-${container.env}"
-        image  = "${container.image}-${container.env}:${container.version}"
-        cpu    = container.cpu
-        memory = container.memory
+  cluster_names = {
+    for key, cluster in var.ecs_cluster : key => "${var.project_name}-${cluster.cluster_name}-${var.env}"
+  }
 
-        portMappings = container.port != 0 ? [{
-          containerPort = container.port
-          hostPort      = container.port
-          protocol      = container.protocol
-        }] : []
+  task_families = {
+    for key, task in var.ecs_task_definitions : key => "${var.project_name}-${task.task_family}-${var.env}"
+  }
 
-        environment = container.environment
-        mountPoints = container.mount_points
-        essential   = container.essential
+  service_names = {
+    for key, service in var.ecs_service : key => "${var.project_name}-${service.service_name}-${var.env}"
+  }
 
-        healthCheck = {
-          command  = ["CMD-SHELL", container.health_check.command]
-          interval = container.health_check.interval
-          timeout  = container.health_check.timeout
-          retries  = container.health_check.retries
-        }
-      }
-    ]
+  autoscaling_services = {
+    for key, service in var.ecs_service : key => service
+    if service.autoscaling != null
   }
 }

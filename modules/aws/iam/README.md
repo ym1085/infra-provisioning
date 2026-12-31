@@ -3,6 +3,8 @@
 역할을 생성하고 직접 정의한 정책이나 ARN으로 조회한 관리형 정책을 연결한다. EC2용 인스턴스 프로파일도 생성한다.
 
 - `iam_policy_attachment`의 `role_key`와 `policy_key`에는 역할과 정책 맵의 키를 넣는다. 사용자 정의 정책과 관리형 정책의 키가 겹치지 않도록 한다.
+- 역할, 정책, 인스턴스 프로파일의 이름은 `<project_name>-<name>-<env>`로 조합한다. 정책의 `statements`에는 권한을 여러 개 넣을 수 있다.
+- `secret_access`에 역할 키와 Secret 키를 연결하면 그 역할이 지정한 비밀값만 읽는다. `secret_arns`에는 JSON 키를 붙이지 않은 원본 ARN을 전달한다.
 - 역할의 신뢰 정책이나 연결 정책을 바꾸기 전에 해당 역할을 사용하는 EC2와 ECS의 접근 범위가 어떻게 달라지는지 확인한다.
 
 <!-- BEGIN_TF_DOCS -->
@@ -19,6 +21,7 @@
 | [aws_iam_instance_profile.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_instance_profile) | resource |
 | [aws_iam_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_role.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_iam_role_policy_attachment.this](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_iam_policy.managed_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/iam_policy) | data source |
 
@@ -26,12 +29,16 @@
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_iam_custom_policy"></a> [iam\_custom\_policy](#input\_iam\_custom\_policy) | IAM 사용자 생성 정책 | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    version     = optional(string)<br/><br/>    statement = optional(object({<br/>      Sid      = optional(string)<br/>      Action   = optional(list(string))<br/>      Effect   = optional(string)<br/>      Resource = optional(list(string))<br/>    }))<br/>    env = string<br/>  }))</pre> | n/a | yes |
-| <a name="input_iam_custom_role"></a> [iam\_custom\_role](#input\_iam\_custom\_role) | IAM Role 생성 | <pre>map(object({<br/>    name        = optional(string)<br/>    description = optional(string)<br/>    version     = optional(string)<br/><br/>    statement = object({<br/>      Sid    = optional(string)<br/>      Action = string<br/>      Effect = string<br/><br/>      Principal = object({<br/>        Service = string<br/>      })<br/>    })<br/>    env = string<br/>  }))</pre> | n/a | yes |
+| <a name="input_env"></a> [env](#input\_env) | 자원 이름에 사용할 환경명 | `string` | n/a | yes |
+| <a name="input_iam_custom_policy"></a> [iam\_custom\_policy](#input\_iam\_custom\_policy) | IAM 사용자 생성 정책. statements에 권한을 여러 개 넣을 수 있다. | <pre>map(object({<br/>    name        = string<br/>    description = optional(string)<br/>    version     = optional(string, "2012-10-17")<br/><br/>    statements = list(object({<br/>      Sid      = string<br/>      Action   = list(string)<br/>      Effect   = string<br/>      Resource = list(string)<br/>    }))<br/>  }))</pre> | n/a | yes |
+| <a name="input_iam_custom_role"></a> [iam\_custom\_role](#input\_iam\_custom\_role) | IAM Role 생성 | <pre>map(object({<br/>    name        = string<br/>    description = optional(string)<br/>    version     = optional(string, "2012-10-17")<br/><br/>    statement = object({<br/>      Sid    = string<br/>      Action = string<br/>      Effect = string<br/><br/>      Principal = object({<br/>        Service = string<br/>      })<br/>    })<br/>  }))</pre> | n/a | yes |
 | <a name="input_iam_instance_profile"></a> [iam\_instance\_profile](#input\_iam\_instance\_profile) | EC2에 연결할 IAM 인스턴스 프로파일 | <pre>map(object({<br/>    name     = string<br/>    role_key = string<br/>  }))</pre> | n/a | yes |
-| <a name="input_iam_managed_policy"></a> [iam\_managed\_policy](#input\_iam\_managed\_policy) | IAM 관리형 정책 | <pre>map(object({<br/>    name = string<br/>    arn  = string<br/>    env  = string<br/>  }))</pre> | n/a | yes |
+| <a name="input_iam_managed_policy"></a> [iam\_managed\_policy](#input\_iam\_managed\_policy) | IAM 관리형 정책 | <pre>map(object({<br/>    name = string<br/>    arn  = string<br/>  }))</pre> | n/a | yes |
 | <a name="input_iam_policy_attachment"></a> [iam\_policy\_attachment](#input\_iam\_policy\_attachment) | IAM Policy를 Role에 연결 | <pre>map(object({<br/>    role_key   = string<br/>    policy_key = string<br/>  }))</pre> | n/a | yes |
+| <a name="input_project_name"></a> [project\_name](#input\_project\_name) | 자원 이름에 사용할 프로젝트명 | `string` | n/a | yes |
 | <a name="input_tags"></a> [tags](#input\_tags) | 공통 태그 설정 | `map(string)` | n/a | yes |
+| <a name="input_secret_access"></a> [secret\_access](#input\_secret\_access) | 역할 키별로 읽기를 허용할 Secret 키 | `map(set(string))` | `{}` | no |
+| <a name="input_secret_arns"></a> [secret\_arns](#input\_secret\_arns) | Secret 키별 ARN. JSON 키를 붙이지 않은 원본 ARN을 전달한다. | `map(string)` | `{}` | no |
 
 ## Outputs
 

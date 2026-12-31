@@ -5,7 +5,7 @@
 resource "aws_iam_role" "this" {
   for_each = var.iam_custom_role
 
-  name        = each.value.name
+  name        = local.role_names[each.key]
   description = each.value.description
 
   assume_role_policy = jsonencode({
@@ -14,7 +14,7 @@ resource "aws_iam_role" "this" {
   })
 
   tags = merge(var.tags, {
-    Name = "${each.value.name}-${each.value.env}"
+    Name = local.role_names[each.key]
   })
 }
 
@@ -25,16 +25,16 @@ resource "aws_iam_role" "this" {
 resource "aws_iam_policy" "this" {
   for_each = var.iam_custom_policy
 
-  name        = each.value.name
+  name        = local.policy_names[each.key]
   description = each.value.description
 
   policy = jsonencode({
     Version   = each.value.version
-    Statement = [each.value.statement]
+    Statement = each.value.statements
   })
 
   tags = merge(var.tags, {
-    Name = "${each.value.name}-${each.value.env}"
+    Name = local.policy_names[each.key]
   })
 }
 
@@ -50,12 +50,34 @@ resource "aws_iam_role_policy_attachment" "this" {
 }
 
 #---------------------------------------
+# 역할마다 지정한 비밀값만 읽도록 허용하는 정책
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy
+#---------------------------------------
+resource "aws_iam_role_policy" "this" {
+  for_each = var.secret_access
+
+  name = "${local.role_names[each.key]}-secrets-read"
+  role = aws_iam_role.this[each.key].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+
+    Statement = [{
+      Sid      = "ReadSecrets"
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = [for secret_key in each.value : var.secret_arns[secret_key]]
+    }]
+  })
+}
+
+#---------------------------------------
 # EC2 인스턴스 프로파일
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_instance_profile
 #---------------------------------------
 resource "aws_iam_instance_profile" "this" {
   for_each = var.iam_instance_profile
 
-  name = each.value.name
+  name = local.instance_profile_names[each.key]
   role = aws_iam_role.this[each.value.role_key].name
 }

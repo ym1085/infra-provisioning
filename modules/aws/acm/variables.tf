@@ -1,3 +1,15 @@
+# 프로젝트
+variable "project_name" {
+  description = "자원 이름에 사용할 프로젝트명"
+  type        = string
+}
+
+variable "env" {
+  description = "자원 이름에 사용할 환경명"
+  type        = string
+}
+
+# 인증서 설정
 variable "acm_certificate" {
   description = "ACM 인증서 설정"
   type = map(object({
@@ -9,7 +21,6 @@ variable "acm_certificate" {
     certificate_body  = optional(string)
     private_key       = optional(string)
     certificate_chain = optional(string)
-    env               = string
   }))
 
   validation {

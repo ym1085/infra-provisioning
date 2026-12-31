@@ -18,7 +18,7 @@ resource "aws_acm_certificate" "create_certificate" {
   }
 
   tags = merge(var.tags, {
-    Name = "${each.key}-${each.value.env}"
+    Name = local.certificate_names[each.key]
   })
 }
 
@@ -37,7 +37,7 @@ resource "aws_acm_certificate" "import_certificate" {
   certificate_chain = each.value.certificate_chain
 
   tags = merge(var.tags, {
-    Name = "${each.key}-${each.value.env}"
+    Name = local.certificate_names[each.key]
   })
 }
 
@@ -54,4 +54,19 @@ resource "aws_route53_record" "this" {
   records         = [each.value.record]
   allow_overwrite = true
   zone_id         = var.route_zone_ids[each.value.zone]
+}
+
+#---------------------------------------
+# ACM 인증서 발급 완료 대기
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate_validation
+#---------------------------------------
+resource "aws_acm_certificate_validation" "this" {
+  for_each = aws_acm_certificate.create_certificate
+
+  certificate_arn = each.value.arn
+
+  validation_record_fqdns = [
+    for record_key, validation in local.acm_validation_records : aws_route53_record.this[record_key].fqdn
+    if validation.zone == each.key
+  ]
 }
