@@ -48,12 +48,12 @@ resource "aws_acm_certificate" "import_certificate" {
 resource "aws_route53_record" "this" {
   for_each = local.acm_validation_records
 
-  name            = each.value.name
-  type            = each.value.type
+  name            = each.value[0].name
+  type            = each.value[0].type
   ttl             = var.validation_record_ttl
-  records         = [each.value.record]
+  records         = [each.value[0].record]
   allow_overwrite = true
-  zone_id         = var.route_zone_ids[each.value.zone]
+  zone_id         = var.route_zone_ids[each.value[0].zone_key]
 }
 
 #---------------------------------------
@@ -63,10 +63,6 @@ resource "aws_route53_record" "this" {
 resource "aws_acm_certificate_validation" "this" {
   for_each = aws_acm_certificate.create_certificate
 
+  # validation_record_fqdns로 DNS 레코드를 연결하면 인증서를 교체할 때 새로 만든 레코드까지 지워진다.
   certificate_arn = each.value.arn
-
-  validation_record_fqdns = [
-    for record_key, validation in local.acm_validation_records : aws_route53_record.this[record_key].fqdn
-    if validation.zone == each.key
-  ]
 }

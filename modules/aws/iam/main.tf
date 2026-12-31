@@ -8,9 +8,14 @@ resource "aws_iam_role" "this" {
   name        = local.role_names[each.key]
   description = each.value.description
 
+  # 적지 않은 조건은 정책에서 뺀다.
   assume_role_policy = jsonencode({
-    Version   = each.value.version
-    Statement = each.value.statement
+    Version = each.value.version
+
+    Statement = {
+      for name, value in each.value.statement : name => value
+      if value != null
+    }
   })
 
   tags = merge(var.tags, {
@@ -28,9 +33,16 @@ resource "aws_iam_policy" "this" {
   name        = local.policy_names[each.key]
   description = each.value.description
 
+  # 적지 않은 조건은 정책에서 뺀다.
   policy = jsonencode({
-    Version   = each.value.version
-    Statement = each.value.statements
+    Version = each.value.version
+
+    Statement = [
+      for statement in each.value.statements : {
+        for name, value in statement : name => value
+        if value != null
+      }
+    ]
   })
 
   tags = merge(var.tags, {
@@ -43,7 +55,10 @@ resource "aws_iam_policy" "this" {
 # Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment
 #---------------------------------------
 resource "aws_iam_role_policy_attachment" "this" {
-  for_each = var.iam_policy_attachment
+  # 입력 키의 이름만 바꿀 때 권한이 끊기지 않도록 역할과 정책의 키로 구분한다.
+  for_each = {
+    for item in var.iam_policy_attachment : "${item.role_key}/${item.policy_key}" => item
+  }
 
   role       = aws_iam_role.this[each.value.role_key].name
   policy_arn = local.policies[each.value.policy_key].arn
@@ -80,4 +95,8 @@ resource "aws_iam_instance_profile" "this" {
 
   name = local.instance_profile_names[each.key]
   role = aws_iam_role.this[each.value.role_key].name
+
+  tags = merge(var.tags, {
+    Name = local.instance_profile_names[each.key]
+  })
 }

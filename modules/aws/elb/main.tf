@@ -11,16 +11,15 @@ resource "aws_lb" "this" {
   subnets            = var.public_subnet_ids
   security_groups    = [var.security_group_ids[each.value.security_group_key]]
 
-  enable_deletion_protection       = each.value.enable_deletion_protection
-  enable_cross_zone_load_balancing = each.value.enable_cross_zone_load_balancing
-  idle_timeout                     = each.value.idle_timeout
+  enable_deletion_protection = each.value.enable_deletion_protection
+  idle_timeout               = each.value.idle_timeout
 
   tags = merge(var.tags, {
     Name = local.alb_names[each.key]
   })
 
-  # internal, load_balancer_type을 바꾸면 같은 이름으로 새로 만들다 실패한다.
-  # 새 키를 추가하고 연결을 옮긴 뒤 옛 키를 지운다.
+  # name, internal, load_balancer_type은 바로 바꾸지 않는다. 대상 그룹은 로드 밸런서 하나에만 연결된다.
+  # 로드 밸런서, 리스너, 대상 그룹, ECS 서비스의 새 키를 추가하고 도메인을 옮긴 뒤 옛 키를 지운다.
   lifecycle {
     create_before_destroy = true
 
@@ -28,6 +27,24 @@ resource "aws_lb" "this" {
       condition     = length(local.alb_names[each.key]) <= 32
       error_message = "프로젝트와 환경을 붙인 로드 밸런서 이름은 32자 이내여야 합니다."
     }
+  }
+}
+
+#---------------------------------------
+# 도메인을 로드 밸런서 주소에 연결하는 DNS 레코드
+# Docs: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_record
+#---------------------------------------
+resource "aws_route53_record" "this" {
+  for_each = var.alb_domain
+
+  zone_id = var.route_zone_ids[each.value.zone_key]
+  name    = each.value.domain_name
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.this[each.value.load_balancer_key].dns_name
+    zone_id                = aws_lb.this[each.value.load_balancer_key].zone_id
+    evaluate_target_health = true
   }
 }
 

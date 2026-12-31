@@ -26,8 +26,18 @@ variable "iam_custom_role" {
       Principal = object({
         Service = string
       })
+
+      Condition = optional(map(map(list(string))))
     })
   }))
+
+  validation {
+    condition = alltrue([
+      for role in var.iam_custom_role :
+      role.description == null ? true : can(regex("^[ -~]*$", role.description))
+    ])
+    error_message = "역할 설명은 영어로 입력하세요. AWS가 한글을 받지 않습니다."
+  }
 }
 
 # 사용자가 생성하는 정책
@@ -39,10 +49,11 @@ variable "iam_custom_policy" {
     version     = optional(string, "2012-10-17")
 
     statements = list(object({
-      Sid      = string
-      Action   = list(string)
-      Effect   = string
-      Resource = list(string)
+      Sid       = string
+      Action    = list(string)
+      Effect    = string
+      Resource  = list(string)
+      Condition = optional(map(map(list(string))))
     }))
   }))
 }
@@ -51,8 +62,7 @@ variable "iam_custom_policy" {
 variable "iam_managed_policy" {
   description = "IAM 관리형 정책"
   type = map(object({
-    name = string
-    arn  = string
+    arn = string
   }))
 
   validation {
@@ -68,6 +78,14 @@ variable "iam_policy_attachment" {
     role_key   = string
     policy_key = string
   }))
+
+  validation {
+    condition = (
+      length(distinct([for item in var.iam_policy_attachment : "${item.role_key}/${item.policy_key}"])) ==
+      length(var.iam_policy_attachment)
+    )
+    error_message = "같은 역할과 정책을 두 번 연결하지 마세요."
+  }
 }
 
 # 역할이 읽을 수 있는 비밀값

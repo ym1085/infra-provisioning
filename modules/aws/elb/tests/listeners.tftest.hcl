@@ -21,13 +21,12 @@ variables {
 
   alb = {
     web = {
-      name                             = "web"
-      security_group_key               = "web"
-      internal                         = false
-      load_balancer_type               = "application"
-      enable_deletion_protection       = false
-      enable_cross_zone_load_balancing = true
-      idle_timeout                     = 60
+      name                       = "web"
+      security_group_key         = "web"
+      internal                   = false
+      load_balancer_type         = "application"
+      enable_deletion_protection = false
+      idle_timeout               = 60
     }
   }
 
@@ -234,6 +233,84 @@ run "reject_https_without_ssl_policy" {
   }
 
   expect_failures = [var.alb_listener]
+}
+
+run "reject_http_with_certificate" {
+  command = plan
+
+  variables {
+    certificate_arns = {
+      web = "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000001"
+    }
+
+    alb_listener = {
+      web = merge(var.alb_listener.web, {
+        certificate_key = "web"
+        ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+      })
+    }
+  }
+
+  expect_failures = [var.alb_listener]
+}
+
+run "domain_points_to_load_balancer" {
+  command = plan
+
+  variables {
+    route_zone_ids = { main = "Z00000000000000000001" }
+
+    alb_domain = {
+      web = {
+        domain_name       = "app.example.test"
+        zone_key          = "main"
+        load_balancer_key = "web"
+      }
+    }
+  }
+
+  assert {
+    condition = (
+      aws_route53_record.this["web"].name == "app.example.test" &&
+      aws_route53_record.this["web"].zone_id == "Z00000000000000000001" &&
+      one(aws_route53_record.this["web"].alias).name == aws_lb.this["web"].dns_name
+    )
+    error_message = "도메인은 지정한 영역에서 로드 밸런서 주소로 연결되어야 합니다."
+  }
+}
+
+run "reject_unknown_domain_zone" {
+  command = plan
+
+  variables {
+    alb_domain = {
+      web = {
+        domain_name       = "app.example.test"
+        zone_key          = "missing"
+        load_balancer_key = "web"
+      }
+    }
+  }
+
+  expect_failures = [var.alb_domain]
+}
+
+run "reject_duplicate_rule_priority" {
+  command = plan
+
+  variables {
+    alb_listener_rule = {
+      for name in ["orders", "users"] : name => {
+        type             = "forward"
+        path             = ["/${name}/*"]
+        listener_key     = "web"
+        target_group_key = "api"
+        priority         = 10
+      }
+    }
+  }
+
+  expect_failures = [var.alb_listener_rule]
 }
 
 run "reject_long_load_balancer_name" {

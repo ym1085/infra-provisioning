@@ -70,8 +70,10 @@ variable "ecs_task_definitions" {
     task_role_key      = string
     execution_role_key = string
 
-    volumes           = optional(set(string), [])
-    ephemeral_storage = number
+    volumes = optional(set(string), [])
+
+    # 21GiB부터 지정한다. 생략하면 Fargate 기본값인 20GiB를 쓴다.
+    ephemeral_storage = optional(number)
 
     containers = map(object({
       repository_key = string
@@ -126,6 +128,21 @@ variable "ecs_task_definitions" {
     ])
     error_message = "컨테이너에는 등록된 저장소, 로그 그룹, 비밀값 키를 지정하세요."
   }
+
+  validation {
+    condition = alltrue([
+      for task in var.ecs_task_definitions : alltrue([
+        for container in task.containers :
+        length(setsubtract(container.mount_points[*].sourceVolume, task.volumes)) == 0
+      ])
+    ])
+    error_message = "mount_points의 sourceVolume에는 volumes에 적은 이름을 지정하세요."
+  }
+
+  validation {
+    condition     = alltrue([for task in var.ecs_task_definitions : task.network_mode == "awsvpc"])
+    error_message = "서비스가 서브넷과 보안 그룹을 사용하므로 network_mode는 awsvpc로 지정하세요."
+  }
 }
 
 variable "ecs_service" {
@@ -168,10 +185,10 @@ variable "ecs_service" {
     condition = alltrue([
       for service in values(var.ecs_service) :
       contains(keys(var.alb_tg_arn), service.target_group_key) &&
-      can(var.ecs_task_definitions[service.task_definition_key].containers[service.container_key])
+      try(var.ecs_task_definitions[service.task_definition_key].containers[service.container_key].port > 0, false)
       if service.target_group_key != null
     ])
-    error_message = "로드 밸런서에 연결하는 서비스에는 등록된 대상 그룹 키와 컨테이너 키를 지정하세요."
+    error_message = "로드 밸런서에 연결하는 서비스에는 등록된 대상 그룹 키와 포트가 있는 컨테이너 키를 지정하세요."
   }
 
   validation {

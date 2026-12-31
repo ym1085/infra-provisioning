@@ -88,8 +88,12 @@ resource "aws_ecs_task_definition" "this" {
     }
   }
 
-  ephemeral_storage {
-    size_in_gib = each.value.ephemeral_storage
+  dynamic "ephemeral_storage" {
+    for_each = each.value.ephemeral_storage[*]
+
+    content {
+      size_in_gib = ephemeral_storage.value
+    }
   }
 
   # 앱을 이전 버전으로 되돌릴 수 있도록 지난 태스크 정의를 지우지 않는다.
@@ -131,17 +135,15 @@ resource "aws_ecs_service" "this" {
     }
   }
 
-  dynamic "deployment_circuit_breaker" {
-    for_each = each.value.deployment_circuit_breaker ? [1] : []
-
-    content {
-      enable   = true
-      rollback = true
-    }
+  # 블록을 생략하면 켜진 기능이 꺼지지 않으므로 끌 때도 값을 적는다.
+  deployment_circuit_breaker {
+    enable   = each.value.deployment_circuit_breaker
+    rollback = each.value.deployment_circuit_breaker
   }
 
   # 앱 배포가 바꾼 버전과 자동 확장이 바꾼 서버 수를 Terraform이 되돌리지 않는다.
   # 로드 밸런서에 연결한 컨테이너의 키와 포트, launch_type을 바로 바꾸면 적용이 실패한다.
+  # 서비스 이름과 클러스터를 바로 바꾸면 새 태스크가 준비되기 전에 옛 서비스가 지워진다.
   # 기존 태스크 정의는 두고 새 태스크 정의 키와 새 서비스 키를 추가해 연결을 옮긴 뒤 옛 키를 지운다.
   lifecycle {
     create_before_destroy = true

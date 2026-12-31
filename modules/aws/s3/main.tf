@@ -14,6 +14,11 @@ resource "aws_s3_bucket" "this" {
   # 저장된 파일을 잃지 않도록 버킷 삭제를 막는다.
   lifecycle {
     prevent_destroy = true
+
+    precondition {
+      condition     = can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", local.bucket_names[each.key]))
+      error_message = "프로젝트와 환경을 붙인 버킷 이름은 소문자, 숫자, 점, 하이픈으로 3자 이상 63자 이하여야 합니다."
+    }
   }
 }
 

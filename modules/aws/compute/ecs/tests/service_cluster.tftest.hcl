@@ -166,6 +166,34 @@ run "service_without_load_balancer" {
   }
 }
 
+run "circuit_breaker_follows_each_service" {
+  command = plan
+
+  variables {
+    ecs_service = merge(var.ecs_service, {
+      orders = merge(var.ecs_service.orders, {
+        deployment_circuit_breaker = true
+      })
+    })
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.this["orders"].deployment_circuit_breaker[0].enable == true &&
+      aws_ecs_service.this["orders"].deployment_circuit_breaker[0].rollback == true
+    )
+    error_message = "자동 되돌리기를 켠 서비스는 실패한 배포를 이전 버전으로 되돌려야 합니다."
+  }
+
+  assert {
+    condition = (
+      aws_ecs_service.this["storefront"].deployment_circuit_breaker[0].enable == false &&
+      aws_ecs_service.this["storefront"].deployment_circuit_breaker[0].rollback == false
+    )
+    error_message = "자동 되돌리기를 끈 서비스에는 꺼짐 값을 적어야 합니다."
+  }
+}
+
 run "autoscaling_only_for_selected_service" {
   command = plan
 
@@ -197,6 +225,77 @@ run "autoscaling_only_for_selected_service" {
     )
     error_message = "자동 확장 정책은 입력한 목표 CPU 사용률을 사용해야 합니다."
   }
+}
+
+run "ephemeral_storage_can_be_omitted" {
+  command = plan
+
+  variables {
+    ecs_task_definitions = {
+      app = merge(var.ecs_task_definitions.app, {
+        ephemeral_storage = null
+      })
+    }
+  }
+
+  assert {
+    condition     = length(aws_ecs_task_definition.this["app"].ephemeral_storage) == 0
+    error_message = "임시 저장 공간을 생략하면 Fargate 기본값을 사용해야 합니다."
+  }
+}
+
+run "reject_unsupported_network_mode" {
+  command = plan
+
+  variables {
+    ecs_task_definitions = {
+      app = merge(var.ecs_task_definitions.app, {
+        network_mode = "bridge"
+      })
+    }
+  }
+
+  expect_failures = [var.ecs_task_definitions]
+}
+
+run "reject_unknown_volume" {
+  command = plan
+
+  variables {
+    ecs_task_definitions = {
+      app = merge(var.ecs_task_definitions.app, {
+        containers = {
+          app = merge(var.ecs_task_definitions.app.containers.app, {
+            mount_points = [{
+              sourceVolume  = "missing"
+              containerPath = "/data"
+              readOnly      = false
+            }]
+          })
+        }
+      })
+    }
+  }
+
+  expect_failures = [var.ecs_task_definitions]
+}
+
+run "reject_load_balancer_without_container_port" {
+  command = plan
+
+  variables {
+    ecs_task_definitions = {
+      app = merge(var.ecs_task_definitions.app, {
+        containers = {
+          app = merge(var.ecs_task_definitions.app.containers.app, {
+            port = 0
+          })
+        }
+      })
+    }
+  }
+
+  expect_failures = [var.ecs_service]
 }
 
 run "reject_unknown_cluster_key" {

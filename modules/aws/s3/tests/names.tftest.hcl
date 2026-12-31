@@ -2,29 +2,29 @@ mock_provider "aws" {
   override_during = plan
 }
 
-run "names_follow_each_bucket" {
-  command = plan
+variables {
+  project_name = "sample"
+  env          = "dev"
+  tags         = {}
 
-  variables {
-    project_name = "sample"
-    env          = "dev"
-    tags         = {}
+  s3_bucket = {
+    for name in ["logs", "photos"] : name => {
+      bucket_name          = name
+      versioning_status    = "Enabled"
+      encryption_algorithm = "AES256"
 
-    s3_bucket = {
-      for name in ["logs", "photos"] : name => {
-        bucket_name          = name
-        versioning_status    = "Enabled"
-        encryption_algorithm = "AES256"
-
-        public_access_block = {
-          block_public_acls       = true
-          block_public_policy     = true
-          ignore_public_acls      = true
-          restrict_public_buckets = true
-        }
+      public_access_block = {
+        block_public_acls       = true
+        block_public_policy     = true
+        ignore_public_acls      = true
+        restrict_public_buckets = true
       }
     }
   }
+}
+
+run "names_follow_each_bucket" {
+  command = plan
 
   assert {
     condition = (
@@ -40,4 +40,28 @@ run "names_follow_each_bucket" {
     condition     = keys(output.s3_bucket_arns) == ["logs", "photos"]
     error_message = "버킷마다 입력한 키로 ARN을 출력해야 합니다."
   }
+}
+
+run "reject_disabled_versioning" {
+  command = plan
+
+  variables {
+    s3_bucket = {
+      photos = merge(var.s3_bucket.photos, {
+        versioning_status = "Disabled"
+      })
+    }
+  }
+
+  expect_failures = [var.s3_bucket]
+}
+
+run "reject_invalid_bucket_name" {
+  command = plan
+
+  variables {
+    project_name = "sample_app"
+  }
+
+  expect_failures = [aws_s3_bucket.this]
 }

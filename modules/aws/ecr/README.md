@@ -4,6 +4,7 @@
 
 - 저장소 이름은 `<project_name>-<ecr_repository_name>-<env>`로 조합한다. 빌드와 배포 설정에서도 이 이름을 사용한다. `compute/ecs`에는 `repository_urls` 출력을 전달한다.
 - `ecr_force_delete`가 참이면 이미지가 남아 있어도 저장소를 삭제할 수 있다. 키를 제거하거나 변경하기 전에 배포와 롤백에 필요한 이미지를 보존한다.
+- 적용한 뒤에는 저장소의 이름과 맵 키를 바로 바꾸지 않는다. 이름이 다른 새 키로 저장소를 추가하고 이미지를 복사해 앱을 배포한 뒤 옛 키를 지운다. 이미지가 남은 저장소는 `ecr_force_delete`를 참으로 먼저 적용해야 지울 수 있다.
 
 <!-- BEGIN_TF_DOCS -->
 ## Providers

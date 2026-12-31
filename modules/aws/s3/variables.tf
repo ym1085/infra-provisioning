@@ -24,6 +24,13 @@ variable "s3_bucket" {
       restrict_public_buckets = bool
     })
   }))
+
+  validation {
+    condition = alltrue([
+      for bucket in var.s3_bucket : contains(["Enabled", "Suspended"], bucket.versioning_status)
+    ])
+    error_message = "버전 관리는 Enabled 또는 Suspended로 지정하세요. 켰던 버전 관리는 Disabled로 바꿀 수 없습니다."
+  }
 }
 
 # 공통 태그 설정

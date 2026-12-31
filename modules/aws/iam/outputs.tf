@@ -41,9 +41,8 @@ output "iam_policy_arns" {
 }
 
 output "iam_instance_profile" {
-  description = "인스턴스 프로파일 이름별 IAM 프로파일 정보"
+  description = "설정 키별 IAM 인스턴스 프로파일 정보"
   value = {
-    for key, profile in aws_iam_instance_profile.this :
-    profile.name => profile
+    for key, profile in aws_iam_instance_profile.this : key => profile
   }
 }

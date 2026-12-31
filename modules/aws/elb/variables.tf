@@ -24,13 +24,12 @@ variable "public_subnet_ids" {
 variable "alb" {
   description = "Application Load Balancer 설정"
   type = map(object({
-    name                             = string
-    internal                         = bool
-    load_balancer_type               = string
-    enable_deletion_protection       = bool
-    enable_cross_zone_load_balancing = bool
-    idle_timeout                     = number
-    security_group_key               = string
+    name                       = string
+    internal                   = bool
+    load_balancer_type         = string
+    enable_deletion_protection = bool
+    idle_timeout               = number
+    security_group_key         = string
   }))
 }
 
@@ -50,9 +49,9 @@ variable "alb_listener" {
       target_group_key = optional(string)
 
       fixed_response = optional(object({
-        content_type = optional(string)
+        content_type = string
         message_body = optional(string)
-        status_code  = optional(string)
+        status_code  = string
       }))
 
       redirect = optional(object({
@@ -93,10 +92,19 @@ variable "alb_listener" {
   validation {
     condition = alltrue([
       for listener in var.alb_listener :
-      listener.ssl_policy != null && can(var.certificate_arns[listener.certificate_key])
-      if listener.protocol == "HTTPS"
+      contains(["HTTP", "HTTPS"], listener.protocol) &&
+      (listener.protocol == "HTTPS") == (listener.certificate_key != null) &&
+      (listener.protocol == "HTTPS") == (listener.ssl_policy != null)
     ])
-    error_message = "HTTPS 리스너에는 등록된 인증서 키와 보안 정책을 지정하세요."
+    error_message = "HTTPS에는 인증서 키와 보안 정책을 모두 지정하고 HTTP에는 지정하지 마세요."
+  }
+
+  validation {
+    condition = alltrue([
+      for listener in var.alb_listener : contains(keys(var.certificate_arns), listener.certificate_key)
+      if listener.certificate_key != null
+    ])
+    error_message = "certificate_key에는 등록된 인증서 키를 지정하세요."
   }
 }
 
@@ -116,6 +124,41 @@ variable "alb_listener_rule" {
     target_group_key = string
     priority         = number
   }))
+
+  validation {
+    condition = (
+      length(distinct([for rule in var.alb_listener_rule : "${rule.listener_key}/${rule.priority}"])) ==
+      length(var.alb_listener_rule)
+    )
+    error_message = "같은 리스너의 규칙에는 서로 다른 priority를 지정하세요."
+  }
+}
+
+# 도메인 연결
+variable "alb_domain" {
+  description = "도메인 키별 주소와 연결할 로드 밸런서. Route 53에서 관리하는 도메인만 지정한다."
+  type = map(object({
+    domain_name       = string
+    zone_key          = string
+    load_balancer_key = string
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = alltrue([
+      for domain in var.alb_domain :
+      contains(keys(var.route_zone_ids), domain.zone_key) && contains(keys(var.alb), domain.load_balancer_key)
+    ])
+    error_message = "도메인에는 등록된 영역 키와 로드 밸런서 키를 지정하세요."
+  }
+}
+
+variable "route_zone_ids" {
+  description = "영역 키별 Route 53 영역 ID. 도메인의 zone_key로 조회한다."
+  type        = map(string)
+  default     = {}
+  nullable    = false
 }
 
 variable "target_group" {
