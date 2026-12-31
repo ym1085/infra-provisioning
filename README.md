@@ -40,9 +40,9 @@ infra-provisioning/
 | 단계 | 검사 범위 |
 | --- | --- |
 | 커밋 훅 | 로컬 전용 파일 차단과 변경 파일의 `terraform fmt -check -diff` |
-| [PR](.github/workflows/terraform.yml) | 전체 포맷 검사, 스택과 모듈별 `terraform init -backend=false` 및 `terraform validate` |
+| [PR](.github/workflows/terraform.yml) | 전체 포맷 검사, 스택과 모듈별 `terraform init -backend=false` 및 `terraform validate`, 모듈별 모의 `terraform test` |
 
-커밋 전에는 변경 스택, 모듈과 직간접 호출자의 검증 결과를 확인합니다. 입력 규칙, 주석, 모듈 문서, state 관계, CIDR 충돌, IAM 권한, 실제 삭제와 교체 위험은 [검토 지침](.agents/skills/harness/SKILL.md)에 따라 확인합니다. CI는 모의 plan을 실행하지 않습니다.
+커밋 전에는 변경 스택, 모듈과 직간접 호출자의 검증 결과를 확인합니다. 입력 규칙, 주석, 모듈 문서, state 관계, CIDR 충돌, IAM 권한, 실제 삭제와 교체 위험은 [검토 지침](.agents/skills/harness/SKILL.md)에 따라 확인합니다. CI는 모의 provider를 쓰는 모듈 테스트만 실행하고 실제 계정의 plan은 실행하지 않습니다.
 
 작업 브랜치에서 `dev`로 PR을 열고, 병합 후 `dev`에서 `master`로 PR을 엽니다. 두 브랜치 모두 최신 기준 브랜치를 반영하고 `validate`를 통과해야 합니다.
 
